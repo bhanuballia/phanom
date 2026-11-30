@@ -282,7 +282,7 @@ const exploreServices = [
   { name: 'Love Calculator', path: '/love-calculator', icon: Heart, color: 'from-red-500 to-rose-600' },
   { name: 'Relationship Horoscope', path: `${VEDIC_ASTROLOGY_BASE_URL}/?compatibility-hub=true&calculator=weekly-relationship&hide_search=true`, icon: HeartHandshake, color: 'from-fuchsia-500 to-pink-600', isExternal: true },
   { name: 'Advanced Muhurt', path: `${VEDIC_ASTROLOGY_BASE_URL}/?advanced_muhurt=true&hide_search=true`, icon: Calendar, color: 'from-orange-500 to-amber-600', isExternal: true },
-  { name: 'Ask Prashna', path: `${VEDIC_ASTROLOGY_BASE_URL}/?prashna=true&hide_search=true`, icon: MessageCircle, color: 'from-purple-500 to-indigo-600', isExternal: true },
+  { name: 'Ask Prashna', path: '/ask-prashna', icon: MessageCircle, color: 'from-purple-500 to-indigo-600' },
   { name: 'Ashtamangala Prasna', path: `${VEDIC_ASTROLOGY_BASE_URL}/?ashtamangala=true&hide_search=true`, icon: Sparkles, color: 'from-amber-500 to-red-500', isExternal: true },
   { name: 'KP Astrology', path: '/kp-calculator', icon: Globe, color: 'from-blue-500 to-indigo-600' },
   { name: 'Nadi Astrology', path: '/nadi-astrology', icon: ScrollText, color: 'from-amber-500 to-orange-600' },

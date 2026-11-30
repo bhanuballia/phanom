@@ -55,6 +55,7 @@ import VastuShastra from './pages/VastuShastra';
 import VastuAnalyzer from './pages/VastuAnalyzer';
 import KPCalculator from './pages/KPCalculator';
 import NadiPage from './pages/NadiPage';
+import AskPrasanaPage from './pages/AskPrasanaPage';
 import AIAstrologer from './pages/AIAstrologer';
 import LiveChat from './pages/LiveChat';
 import LiveStream from './pages/LiveStream';
@@ -366,6 +367,18 @@ function App() {
             <Route
               path="/nadi"
               element={<NadiPage />}
+            />
+            <Route
+              path="/ask-prashna"
+              element={<AskPrasanaPage />}
+            />
+            <Route
+              path="/ask-prasana"
+              element={<AskPrasanaPage />}
+            />
+            <Route
+              path="/prashna"
+              element={<AskPrasanaPage />}
             />
             <Route
               path="/live-chat"

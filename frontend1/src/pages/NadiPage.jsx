@@ -203,13 +203,13 @@ export default function NadiPage() {
             );
             return found
               ? {
-                  ...found,
-                  name: cleanAstrologerName(found.name || def.name),
-                  image: def.image,
-                  pricing: found.pricing || def.pricing,
-                  rating: found.rating || def.rating,
-                  exp: def.exp
-                }
+                ...found,
+                name: cleanAstrologerName(found.name || def.name),
+                image: def.image,
+                pricing: found.pricing || def.pricing,
+                rating: found.rating || def.rating,
+                exp: def.exp
+              }
               : def;
           });
           setLiveAstrologers(merged);
@@ -447,14 +447,14 @@ export default function NadiPage() {
                 </div>
                 <div className="flex flex-col text-left leading-tight">
                   <div className="flex items-center gap-1.5">
-                    <span className="text-xs sm:text-[15px] font-black uppercase tracking-wide text-slate-950">
+                    <span className="text-xs sm:text-[28px] font-black uppercase tracking-wide text-slate-950">
                       First Talk Free
                     </span>
-                    <span className="text-[10px] bg-red-600 text-white font-black px-1.5 py-0.2 rounded-full uppercase tracking-wider animate-bounce shadow-xs">
+                    <span className="text-[18px] bg-red-600 text-white font-black px-1.5 py-0.2 rounded-full uppercase tracking-wider animate-bounce shadow-xs">
                       FREE
                     </span>
                   </div>
-                  <span className="text-[12px] font-bold text-amber-950 flex items-center gap-1 mt-0.5">
+                  <span className="text-[22px] font-bold text-amber-950 flex items-center gap-1 mt-0.5">
                     <span>Talk to Nadi Astrologer</span>
                     <ArrowUpRight className="w-3 h-3 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform shrink-0" />
                   </span>
@@ -601,7 +601,7 @@ export default function NadiPage() {
                     key={currentAstro._id || currentAstro.name}
                     src={astroImgSrc}
                     alt={currentAstro.name}
-                    className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover border-2 border-amber-300 shadow-sm"
+                    className="w-20 h-20 sm:w-44 sm:h-44 rounded-2xl object-cover border-2 border-amber-300 shadow-sm"
                     onError={(e) => {
                       e.currentTarget.onerror = null;
                       e.currentTarget.src = fallbackAstroImg;
