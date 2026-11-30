@@ -1541,6 +1541,132 @@ export default function NadiViewer({ data }) {
                 </div>
             </div>
 
+            {/* Advanced Nadi Insights (Special Yogas, D9 Navamsha, Transits, Retrograde & Exchanges) */}
+            {nadiResult?.nadi_data && (
+                <div className="bg-white rounded-3xl shadow-sm p-6 border border-stone-200 space-y-6">
+                    <div className="border-b border-stone-100 pb-3 flex items-center justify-between flex-wrap gap-2">
+                        <h3 className="font-serif font-black text-xl text-stone-900 flex items-center gap-2">
+                            <span>🔮</span> Advanced Nadi Insights
+                        </h3>
+                        <span className="text-xs text-stone-700 font-medium bg-stone-100 px-3 py-1 rounded-full border border-stone-200">
+                            Navamsha, Gochar & BNN Planetary Combinations
+                        </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+                        {/* 1. Special Yogas */}
+                        {nadiResult.nadi_data.special_yogas && nadiResult.nadi_data.special_yogas.length > 0 && (
+                            <div className="bg-amber-50/50 rounded-2xl p-4 border border-amber-200/80 lg:col-span-2 flex flex-col">
+                                <h4 className="text-xs font-black text-amber-900 uppercase tracking-wider mb-3 flex items-center gap-1.5">
+                                    <span>🌟</span> Special Yogas (Blessings & Clashes)
+                                </h4>
+                                <div className="space-y-2.5 flex-1">
+                                    {nadiResult.nadi_data.special_yogas.map((yoga, idx) => (
+                                        <div
+                                            key={idx}
+                                            className="text-xs text-stone-800 bg-white p-3 rounded-xl border border-amber-200/60 shadow-2xs leading-relaxed"
+                                        >
+                                            {yoga}
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* 2. D9 Navamsha Dignities */}
+                        {nadiResult.nadi_data.d9_dignities && Object.keys(nadiResult.nadi_data.d9_dignities).length > 0 && (
+                            <div className="bg-emerald-50/50 rounded-2xl p-4 border border-emerald-200/80 flex flex-col">
+                                <h4 className="text-xs font-black text-emerald-900 uppercase tracking-wider mb-3 flex items-center gap-1.5">
+                                    <span>💎</span> D9 Navamsha
+                                </h4>
+                                <div className="space-y-2 flex-1">
+                                    {Object.entries(nadiResult.nadi_data.d9_dignities).map(([planet, status], idx) => (
+                                        <div
+                                            key={idx}
+                                            className="flex items-center justify-between gap-2 bg-white px-3 py-2 rounded-xl border border-emerald-200/60 shadow-2xs text-xs"
+                                        >
+                                            <span className="font-bold text-stone-900 whitespace-nowrap">{planet}</span>
+                                            <span className="font-medium text-emerald-800 bg-emerald-100/70 px-2 py-0.5 rounded-lg text-[11px] text-right truncate">
+                                                {status}
+                                            </span>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* 3. Current Transits (Gochar) */}
+                        {nadiResult.nadi_data.current_transits && Object.keys(nadiResult.nadi_data.current_transits).length > 0 && (
+                            <div className="bg-sky-50/50 rounded-2xl p-4 border border-sky-200/80 flex flex-col">
+                                <h4 className="text-xs font-black text-sky-900 uppercase tracking-wider mb-3 flex items-center gap-1.5">
+                                    <span>⏱️</span> Transits (Gochar)
+                                </h4>
+                                <div className="space-y-2 flex-1">
+                                    {Object.entries(nadiResult.nadi_data.current_transits).map(([planet, sign], idx) => (
+                                        <div
+                                            key={idx}
+                                            className="flex items-center justify-between gap-2 bg-white px-3 py-2 rounded-xl border border-sky-200/60 shadow-2xs text-xs"
+                                        >
+                                            <span className="font-bold text-stone-900 whitespace-nowrap">{planet}</span>
+                                            <span className="font-semibold text-sky-800 bg-sky-100/70 px-2 py-0.5 rounded-lg text-[11px] whitespace-nowrap">
+                                                {sign}
+                                            </span>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* 4. Retrograde & Sign Exchanges */}
+                        <div className="bg-purple-50/40 rounded-2xl p-4 border border-purple-200/80 lg:col-span-2 flex flex-col gap-4">
+                            <div>
+                                <h4 className="text-xs font-black text-rose-900 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                                    <span>🔁</span> Retrograde Planets (Vakri)
+                                </h4>
+                                {nadiResult.nadi_data.retrograde_planets && nadiResult.nadi_data.retrograde_planets.length > 0 ? (
+                                    <div className="flex flex-wrap gap-2">
+                                        {nadiResult.nadi_data.retrograde_planets.map((p, idx) => (
+                                            <span
+                                                key={idx}
+                                                className="text-xs bg-white text-rose-800 px-3 py-1.5 rounded-xl border border-rose-200 font-medium shadow-2xs"
+                                            >
+                                                <strong>{p}</strong> gives effects from previous house
+                                            </span>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <span className="text-xs text-stone-500 italic bg-white/70 px-3 py-1.5 rounded-xl border border-stone-200 inline-block">
+                                        No major retrograde planets
+                                    </span>
+                                )}
+                            </div>
+
+                            <div className="border-t border-purple-100 pt-3">
+                                <h4 className="text-xs font-black text-purple-900 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                                    <span>🔄</span> Sign Exchanges (Parivartana)
+                                </h4>
+                                {nadiResult.nadi_data.sign_exchanges && nadiResult.nadi_data.sign_exchanges.length > 0 ? (
+                                    <div className="flex flex-wrap gap-2">
+                                        {nadiResult.nadi_data.sign_exchanges.map((ex, idx) => (
+                                            <span
+                                                key={idx}
+                                                className="text-xs bg-white text-purple-900 px-3 py-1.5 rounded-xl border border-purple-200 font-medium shadow-2xs"
+                                            >
+                                                {ex}
+                                            </span>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <span className="text-xs text-stone-500 italic bg-white/70 px-3 py-1.5 rounded-xl border border-stone-200 inline-block">
+                                        No sign exchange detected
+                                    </span>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {/* Ask a Question Section (BNN AI Oracle) */}
             <div id="qa-section" className="bg-white rounded-3xl shadow-sm p-6 border border-stone-200 space-y-4">
                 <div className="border-b border-stone-100 pb-3">
