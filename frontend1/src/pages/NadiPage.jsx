@@ -28,6 +28,7 @@ import {
   Globe
 } from 'lucide-react';
 import { VEDIC_ASTROLOGY_BASE_URL, authAPI, buildAssetUrl } from '../services/api';
+import { useAuth } from '../context/AuthContext';
 
 // Bhrigu Nandi Nadi Planet Combinations and Significance
 const NADI_PLANET_ROLES = [
@@ -72,6 +73,7 @@ const DEFAULT_NADI_ASTROLOGERS = [
 
 export default function NadiPage() {
   const navigate = useNavigate();
+  const { user } = useAuth();
 
   const [formData, setFormData] = useState({
     name: '',
@@ -89,8 +91,48 @@ export default function NadiPage() {
   const [loading, setLoading] = useState(false);
   const [astroIndex, setAstroIndex] = useState(0);
 
-  // Load saved birth data from worksheet / localStorage
+  // Automatically fill birth details: prioritize logged-in user, then worksheetData / localStorage
   useEffect(() => {
+    let populatedFromUser = false;
+
+    // 1. If user is logged in, extract their registered profile details
+    if (user) {
+      const userName = user.name || (user.firstName || user.lastName ? `${user.firstName || ''} ${user.lastName || ''}`.trim() : '');
+      let userDob = '';
+      if (user.dateOfBirth) {
+        try {
+          userDob = user.dateOfBirth.split('T')[0];
+        } catch {
+          userDob = String(user.dateOfBirth);
+        }
+      } else if (user.dob) {
+        userDob = String(user.dob).split('T')[0];
+      }
+
+      const userTime = user.birthTime || user.timeOfBirth || '';
+      const userPlace = user.placeOfBirth || user.birthPlace || '';
+      const userGender = user.gender || 'Male';
+      const userLat = user.latitude !== undefined && user.latitude !== 0 ? parseFloat(user.latitude) : null;
+      const userLon = user.longitude !== undefined && user.longitude !== 0 ? parseFloat(user.longitude) : null;
+      const userTz = user.timezone ? parseFloat(user.timezone) : null;
+
+      if (userName || userDob || userPlace) {
+        setFormData(prev => ({
+          ...prev,
+          name: userName || prev.name,
+          gender: userGender || prev.gender,
+          dateOfBirth: userDob || prev.dateOfBirth,
+          timeOfBirth: userTime || prev.timeOfBirth,
+          placeOfBirth: userPlace || prev.placeOfBirth,
+          lat: userLat !== null && !isNaN(userLat) ? userLat : prev.lat,
+          lon: userLon !== null && !isNaN(userLon) ? userLon : prev.lon,
+          timezone: userTz !== null && !isNaN(userTz) ? userTz : prev.timezone
+        }));
+        populatedFromUser = true;
+      }
+    }
+
+    // 2. Fallback / supplement with saved worksheetData if present
     try {
       const saved = localStorage.getItem('worksheetData');
       if (saved) {
@@ -99,11 +141,11 @@ export default function NadiPage() {
         if (b.name || b.date) {
           setFormData(prev => ({
             ...prev,
-            name: b.name || prev.name,
-            gender: b.gender || prev.gender,
-            dateOfBirth: b.date || b.birth_date || prev.dateOfBirth,
-            timeOfBirth: b.time || b.birth_time || prev.timeOfBirth,
-            placeOfBirth: b.place || b.birth_place || prev.placeOfBirth,
+            name: prev.name || b.name,
+            gender: prev.gender || b.gender || 'Male',
+            dateOfBirth: prev.dateOfBirth || b.date || b.birth_date || '',
+            timeOfBirth: (prev.timeOfBirth !== '12:00' ? prev.timeOfBirth : '') || b.time || b.birth_time || '12:00',
+            placeOfBirth: (prev.placeOfBirth !== 'New Delhi, India' ? prev.placeOfBirth : '') || b.place || b.birth_place || 'New Delhi, India',
             lat: b.lat ? parseFloat(b.lat) : prev.lat,
             lon: b.lon ? parseFloat(b.lon) : prev.lon,
             timezone: b.tz_offset !== undefined ? parseFloat(b.tz_offset) : prev.timezone
@@ -113,7 +155,7 @@ export default function NadiPage() {
     } catch {
       // ignore
     }
-  }, []);
+  }, [user]);
 
   // Rotate astrologer every 5 seconds
   useEffect(() => {
@@ -298,11 +340,19 @@ export default function NadiPage() {
           <div className="lg:col-span-5 space-y-6">
             <div className="bg-white rounded-3xl border border-stone-200/80 p-5 sm:p-6 shadow-sm space-y-5">
               <div className="flex items-center justify-between border-b border-stone-100 pb-3">
-                <h2 className="font-serif font-black text-lg text-stone-900 flex items-center gap-2">
-                  <Compass className="w-5 h-5 text-amber-600" />
-                  <span>Enter Birth Details</span>
-                </h2>
-                <span className="text-[11px] bg-amber-50 text-amber-800 font-semibold px-2 py-0.5 rounded-md border border-amber-200">
+                <div>
+                  <h2 className="font-serif font-black text-lg text-stone-900 flex items-center gap-2">
+                    <Compass className="w-5 h-5 text-amber-600" />
+                    <span>Enter Birth Details</span>
+                  </h2>
+                  {user && (
+                    <p className="text-[11px] text-emerald-700 font-semibold flex items-center gap-1 mt-0.5">
+                      <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                      <span>Auto-filled from your profile ({user.name || user.email})</span>
+                    </p>
+                  )}
+                </div>
+                <span className="text-[11px] bg-amber-50 text-amber-800 font-semibold px-2 py-0.5 rounded-md border border-amber-200 shrink-0">
                   Bhrigu Nandi
                 </span>
               </div>
