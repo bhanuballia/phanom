@@ -1158,6 +1158,11 @@ export default function NadiViewer({ data }) {
                                 <div className="font-black text-stone-900 text-base mt-0.5">{data.businessVsJob.recommendation}</div>
                             </div>
                             <p className="text-sm text-stone-700 leading-relaxed">{data.businessVsJob.description}</p>
+                            {data.businessVsJob.bestTiming && (
+                                <div className="text-xs bg-stone-50 p-3 rounded-xl border border-stone-200 text-stone-800">
+                                    <strong className="text-stone-900">Optimal Timing:</strong> {data.businessVsJob.bestTiming}
+                                </div>
+                            )}
                             {data.businessVsJob.prepSteps && data.businessVsJob.prepSteps.length > 0 && (
                                 <div className="space-y-1.5 pt-1">
                                     <span className="text-xs font-bold text-stone-800 uppercase tracking-wide block">Strategic Recommendations:</span>
@@ -1171,6 +1176,244 @@ export default function NadiViewer({ data }) {
                                     </ul>
                                 </div>
                             )}
+                        </div>
+                    )}
+
+                    {/* Bad Phase Timing (currentPhase) */}
+                    {data.currentPhase && (selectedTopic === "all" || selectedTopic === "badPhaseTiming") && (
+                        <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm space-y-4">
+                            <h4 className="font-serif font-black text-lg text-purple-900 flex items-center gap-2">
+                                ⏳ Karmic Phases & Obstacle Timing
+                            </h4>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div className="bg-purple-50/80 p-3 rounded-xl border border-purple-200">
+                                    <div className="text-[11px] text-purple-800 uppercase font-bold">Current Phase</div>
+                                    <div className="font-bold text-purple-950 text-sm mt-0.5">{data.currentPhase.type}</div>
+                                </div>
+                                <div className="bg-purple-50/80 p-3 rounded-xl border border-purple-200">
+                                    <div className="text-[11px] text-purple-800 uppercase font-bold">Transition & Next Major</div>
+                                    <div className="font-bold text-stone-900 text-xs mt-0.5">{data.currentPhase.endTiming} &bull; {data.currentPhase.nextMajor}</div>
+                                </div>
+                            </div>
+                            <p className="text-sm text-stone-700 leading-relaxed">{data.currentPhase.description}</p>
+                            {data.currentPhase.remedies && data.currentPhase.remedies.length > 0 && (
+                                <div className="space-y-1.5 pt-1">
+                                    <span className="text-xs font-bold text-purple-900 uppercase tracking-wide block">Recommended Karmic Remedies:</span>
+                                    <ul className="space-y-1 text-xs text-stone-700">
+                                        {data.currentPhase.remedies.map((r, i) => (
+                                            <li key={i} className="flex items-start gap-1.5">
+                                                <span className="text-purple-600 font-bold">✦</span>
+                                                <span>{r}</span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {/* Abroad Settlement */}
+                    {data.abroadSettlement && (selectedTopic === "all" || selectedTopic === "abroadSettlement") && (
+                        <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm space-y-4">
+                            <h4 className="font-serif font-black text-lg text-cyan-900 flex items-center gap-2">
+                                ✈️ Abroad Settlement & Foreign Travel
+                            </h4>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div className="bg-cyan-50/80 p-3 rounded-xl border border-cyan-200">
+                                    <div className="text-[11px] text-cyan-800 uppercase font-bold">Settlement Probability</div>
+                                    <div className="font-bold text-stone-900 text-sm mt-0.5">{data.abroadSettlement.probability}</div>
+                                </div>
+                                <div className="bg-cyan-50/80 p-3 rounded-xl border border-cyan-200">
+                                    <div className="text-[11px] text-cyan-800 uppercase font-bold">Favorable Timing</div>
+                                    <div className="font-bold text-stone-900 text-sm mt-0.5">{data.abroadSettlement.favorableTiming}</div>
+                                </div>
+                            </div>
+                            <p className="text-sm text-stone-700 leading-relaxed">{data.abroadSettlement.description}</p>
+                            {data.abroadSettlement.destinations && data.abroadSettlement.destinations.length > 0 && (
+                                <div className="space-y-1 pt-1">
+                                    <span className="text-xs font-bold text-stone-800 uppercase tracking-wide block">Favorable Directions & Destinations:</span>
+                                    <div className="flex flex-wrap gap-2 pt-0.5">
+                                        {data.abroadSettlement.destinations.map((d, i) => (
+                                            <span key={i} className="text-xs bg-cyan-50 text-cyan-900 font-semibold px-2.5 py-1 rounded-lg border border-cyan-200">
+                                                {d}
+                                            </span>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {/* Soulmate Timing */}
+                    {data.soulmateTiming && (selectedTopic === "all" || selectedTopic === "soulmateTiming") && (
+                        <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm space-y-4">
+                            <h4 className="font-serif font-black text-lg text-rose-900 flex items-center gap-2">
+                                ❤️ Soulmate & Romantic Connection
+                            </h4>
+                            <div className="bg-rose-50/80 p-3 rounded-xl border border-rose-200">
+                                <div className="text-[11px] text-rose-800 uppercase font-bold">Probable Timing</div>
+                                <div className="font-bold text-stone-900 text-sm mt-0.5">{data.soulmateTiming.probableTiming}</div>
+                            </div>
+                            <p className="text-sm text-stone-700 leading-relaxed">{data.soulmateTiming.description}</p>
+                            {data.soulmateTiming.recognitionSigns && data.soulmateTiming.recognitionSigns.length > 0 && (
+                                <div className="space-y-1 pt-1">
+                                    <span className="text-xs font-bold text-stone-800 uppercase tracking-wide block">Karmic Recognition Signs:</span>
+                                    <ul className="space-y-1 text-xs text-stone-700">
+                                        {data.soulmateTiming.recognitionSigns.map((s, i) => (
+                                            <li key={i} className="flex items-start gap-1.5">
+                                                <span className="text-rose-500 font-bold">♥</span>
+                                                <span>{s}</span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {/* Health Status */}
+                    {data.health && (selectedTopic === "all" || selectedTopic === "health") && (
+                        <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm space-y-4">
+                            <h4 className="font-serif font-black text-lg text-teal-900 flex items-center gap-2">
+                                ⚕️ Vitality & Health Status
+                            </h4>
+                            <div className="bg-teal-50/80 p-3 rounded-xl border border-teal-200">
+                                <div className="text-[11px] text-teal-800 uppercase font-bold">Overall Status</div>
+                                <div className="font-bold text-stone-900 text-sm mt-0.5">{data.health.status}</div>
+                            </div>
+                            <p className="text-sm text-stone-700 leading-relaxed">{data.health.description}</p>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                                {data.health.proneDiseases && data.health.proneDiseases.length > 0 && (
+                                    <div className="bg-stone-50 p-3 rounded-xl border border-stone-200 space-y-1">
+                                        <span className="text-xs font-bold text-stone-800 uppercase tracking-wide block">Areas to Safeguard:</span>
+                                        <ul className="space-y-1 text-xs text-stone-700">
+                                            {data.health.proneDiseases.map((d, i) => (
+                                                <li key={i} className="flex items-start gap-1.5">
+                                                    <span className="text-teal-600 font-bold">•</span>
+                                                    <span>{d}</span>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                )}
+                                {data.health.remedies && data.health.remedies.length > 0 && (
+                                    <div className="bg-stone-50 p-3 rounded-xl border border-stone-200 space-y-1">
+                                        <span className="text-xs font-bold text-stone-800 uppercase tracking-wide block">Wellness Remedies:</span>
+                                        <ul className="space-y-1 text-xs text-stone-700">
+                                            {data.health.remedies.map((r, i) => (
+                                                <li key={i} className="flex items-start gap-1.5">
+                                                    <span className="text-amber-600 font-bold">✦</span>
+                                                    <span>{r}</span>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Marriage Life Quality */}
+                    {data.marriageLife && (selectedTopic === "all" || selectedTopic === "marriageLife") && (
+                        <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm space-y-4">
+                            <h4 className="font-serif font-black text-lg text-pink-900 flex items-center gap-2">
+                                💍 Marriage Harmony & Bond Quality
+                            </h4>
+                            <div className="bg-pink-50/80 p-3 rounded-xl border border-pink-200">
+                                <div className="text-[11px] text-pink-800 uppercase font-bold">Overall Bond Quality</div>
+                                <div className="font-bold text-stone-900 text-sm mt-0.5">{data.marriageLife.quality}</div>
+                            </div>
+                            <p className="text-sm text-stone-700 leading-relaxed">{data.marriageLife.description}</p>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                                {data.marriageLife.strengths && data.marriageLife.strengths.length > 0 && (
+                                    <div className="bg-emerald-50/60 p-3 rounded-xl border border-emerald-200 space-y-1">
+                                        <span className="text-xs font-bold text-emerald-900 uppercase tracking-wide block">Union Strengths:</span>
+                                        <ul className="space-y-1 text-xs text-stone-700">
+                                            {data.marriageLife.strengths.map((s, i) => (
+                                                <li key={i} className="flex items-start gap-1.5">
+                                                    <span className="text-emerald-600 font-bold">✓</span>
+                                                    <span>{s}</span>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                )}
+                                {data.marriageLife.issues && data.marriageLife.issues.length > 0 && (
+                                    <div className="bg-rose-50/60 p-3 rounded-xl border border-rose-200 space-y-1">
+                                        <span className="text-xs font-bold text-rose-900 uppercase tracking-wide block">Mindfulness Areas:</span>
+                                        <ul className="space-y-1 text-xs text-stone-700">
+                                            {data.marriageLife.issues.map((issue, i) => (
+                                                <li key={i} className="flex items-start gap-1.5">
+                                                    <span className="text-rose-500 font-bold">!</span>
+                                                    <span>{issue}</span>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Spirituality */}
+                    {data.spirituality && (selectedTopic === "all" || selectedTopic === "spirituality") && (
+                        <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm space-y-4">
+                            <h4 className="font-serif font-black text-lg text-indigo-900 flex items-center gap-2">
+                                🧘 Spiritual Calling & Karmic Path
+                            </h4>
+                            <div className="bg-indigo-50/80 p-3 rounded-xl border border-indigo-200">
+                                <div className="text-[11px] text-indigo-800 uppercase font-bold">Spiritual Orientation</div>
+                                <div className="font-bold text-stone-900 text-sm mt-0.5">{data.spirituality.level}</div>
+                            </div>
+                            <p className="text-sm text-stone-700 leading-relaxed">{data.spirituality.description}</p>
+                            {data.spirituality.karmicPath && (
+                                <div className="bg-stone-50 p-3 rounded-xl border border-stone-200 text-xs text-stone-700 space-y-1">
+                                    <strong className="text-stone-900 block uppercase tracking-wider text-[11px]">Karmic Direction & Lessons:</strong>
+                                    <div>{data.spirituality.karmicPath}</div>
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {/* Life Stagnation & Breakthrough Guidance */}
+                    {data.lifeStagnation && (selectedTopic === "all" || selectedTopic === "lifeStagnation") && (
+                        <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm space-y-4">
+                            <h4 className="font-serif font-black text-lg text-amber-900 flex items-center gap-2">
+                                🔄 Breakthrough Guidance & Stagnation Cure
+                            </h4>
+                            <div className="bg-amber-50/80 p-3 rounded-xl border border-amber-200">
+                                <div className="text-[11px] text-amber-800 uppercase font-bold">Expected Breakthrough Timing</div>
+                                <div className="font-bold text-stone-900 text-sm mt-0.5">{data.lifeStagnation.breakthroughTiming}</div>
+                            </div>
+                            <p className="text-sm text-stone-700 leading-relaxed">{data.lifeStagnation.description}</p>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                                {data.lifeStagnation.causes && data.lifeStagnation.causes.length > 0 && (
+                                    <div className="bg-stone-50 p-3 rounded-xl border border-stone-200 space-y-1">
+                                        <span className="text-xs font-bold text-stone-800 uppercase tracking-wide block">Underlying Blockages:</span>
+                                        <ul className="space-y-1 text-xs text-stone-700">
+                                            {data.lifeStagnation.causes.map((c, i) => (
+                                                <li key={i} className="flex items-start gap-1.5">
+                                                    <span className="text-amber-600 font-bold">•</span>
+                                                    <span>{c}</span>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                )}
+                                {data.lifeStagnation.actionSteps && data.lifeStagnation.actionSteps.length > 0 && (
+                                    <div className="bg-stone-50 p-3 rounded-xl border border-stone-200 space-y-1">
+                                        <span className="text-xs font-bold text-stone-800 uppercase tracking-wide block">Empowerment Actions:</span>
+                                        <ul className="space-y-1 text-xs text-stone-700">
+                                            {data.lifeStagnation.actionSteps.map((a, i) => (
+                                                <li key={i} className="flex items-start gap-1.5">
+                                                    <span className="text-emerald-600 font-bold">✦</span>
+                                                    <span>{a}</span>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                )}
+                            </div>
                         </div>
                     )}
 
@@ -1190,6 +1433,40 @@ export default function NadiViewer({ data }) {
                                             </span>
                                         </div>
                                         <p className="text-xs text-stone-600 leading-relaxed">{c.why || c.subtitle}</p>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Life Periods */}
+                    {data.lifePeriods && data.lifePeriods.length > 0 && (selectedTopic === "all" || selectedTopic === "lifePeriods") && (
+                        <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm space-y-4">
+                            <h4 className="font-serif font-black text-lg text-amber-900 flex items-center gap-2">
+                                ⏳ Favorable Life Ages & Period Strength
+                            </h4>
+                            <div className="space-y-3">
+                                {data.lifePeriods.map((lp, i) => (
+                                    <div key={i} className="bg-stone-50 p-4 rounded-xl border border-stone-200 space-y-2">
+                                        <div className="flex items-center justify-between">
+                                            <div className="flex items-center gap-2">
+                                                <span className="text-base">⏳</span>
+                                                <h5 className="font-bold text-stone-900 text-sm">{lp.area}</h5>
+                                                <span className="text-[11px] bg-amber-100 text-amber-900 font-bold px-2 py-0.5 rounded-md border border-amber-200">
+                                                    {lp.strength}
+                                                </span>
+                                            </div>
+                                            <span className="text-xs font-black text-stone-900 bg-white px-2.5 py-1 rounded-lg border border-stone-200 shadow-2xs">
+                                                Ages {lp.ageStart} – {lp.ageEnd}
+                                            </span>
+                                        </div>
+                                        <p className="text-xs text-stone-700 leading-relaxed">{lp.description}</p>
+                                        {(lp.activatedBy || lp.maximize) && (
+                                            <div className="text-[11px] text-stone-600 bg-white p-2.5 rounded-lg border border-stone-200/70 space-y-0.5">
+                                                {lp.activatedBy && <div><strong>Planetary Triggers:</strong> {Array.isArray(lp.activatedBy) ? lp.activatedBy.join(", ") : lp.activatedBy}</div>}
+                                                {lp.maximize && <div><strong>How to Maximize:</strong> {lp.maximize}</div>}
+                                            </div>
+                                        )}
                                     </div>
                                 ))}
                             </div>
@@ -1540,132 +1817,6 @@ export default function NadiViewer({ data }) {
                     </div>
                 </div>
             </div>
-
-            {/* Advanced Nadi Insights (Special Yogas, D9 Navamsha, Transits, Retrograde & Exchanges) */}
-            {nadiResult?.nadi_data && (
-                <div className="bg-white rounded-3xl shadow-sm p-6 border border-stone-200 space-y-6">
-                    <div className="border-b border-stone-100 pb-3 flex items-center justify-between flex-wrap gap-2">
-                        <h3 className="font-serif font-black text-xl text-stone-900 flex items-center gap-2">
-                            <span>🔮</span> Advanced Nadi Insights
-                        </h3>
-                        <span className="text-xs text-stone-700 font-medium bg-stone-100 px-3 py-1 rounded-full border border-stone-200">
-                            Navamsha, Gochar & BNN Planetary Combinations
-                        </span>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
-                        {/* 1. Special Yogas */}
-                        {nadiResult.nadi_data.special_yogas && nadiResult.nadi_data.special_yogas.length > 0 && (
-                            <div className="bg-amber-50/50 rounded-2xl p-4 border border-amber-200/80 lg:col-span-2 flex flex-col">
-                                <h4 className="text-xs font-black text-amber-900 uppercase tracking-wider mb-3 flex items-center gap-1.5">
-                                    <span>🌟</span> Special Yogas (Blessings & Clashes)
-                                </h4>
-                                <div className="space-y-2.5 flex-1">
-                                    {nadiResult.nadi_data.special_yogas.map((yoga, idx) => (
-                                        <div
-                                            key={idx}
-                                            className="text-xs text-stone-800 bg-white p-3 rounded-xl border border-amber-200/60 shadow-2xs leading-relaxed"
-                                        >
-                                            {yoga}
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        )}
-
-                        {/* 2. D9 Navamsha Dignities */}
-                        {nadiResult.nadi_data.d9_dignities && Object.keys(nadiResult.nadi_data.d9_dignities).length > 0 && (
-                            <div className="bg-emerald-50/50 rounded-2xl p-4 border border-emerald-200/80 flex flex-col">
-                                <h4 className="text-xs font-black text-emerald-900 uppercase tracking-wider mb-3 flex items-center gap-1.5">
-                                    <span>💎</span> D9 Navamsha
-                                </h4>
-                                <div className="space-y-2 flex-1">
-                                    {Object.entries(nadiResult.nadi_data.d9_dignities).map(([planet, status], idx) => (
-                                        <div
-                                            key={idx}
-                                            className="flex items-center justify-between gap-2 bg-white px-3 py-2 rounded-xl border border-emerald-200/60 shadow-2xs text-xs"
-                                        >
-                                            <span className="font-bold text-stone-900 whitespace-nowrap">{planet}</span>
-                                            <span className="font-medium text-emerald-800 bg-emerald-100/70 px-2 py-0.5 rounded-lg text-[11px] text-right truncate">
-                                                {status}
-                                            </span>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        )}
-
-                        {/* 3. Current Transits (Gochar) */}
-                        {nadiResult.nadi_data.current_transits && Object.keys(nadiResult.nadi_data.current_transits).length > 0 && (
-                            <div className="bg-sky-50/50 rounded-2xl p-4 border border-sky-200/80 flex flex-col">
-                                <h4 className="text-xs font-black text-sky-900 uppercase tracking-wider mb-3 flex items-center gap-1.5">
-                                    <span>⏱️</span> Transits (Gochar)
-                                </h4>
-                                <div className="space-y-2 flex-1">
-                                    {Object.entries(nadiResult.nadi_data.current_transits).map(([planet, sign], idx) => (
-                                        <div
-                                            key={idx}
-                                            className="flex items-center justify-between gap-2 bg-white px-3 py-2 rounded-xl border border-sky-200/60 shadow-2xs text-xs"
-                                        >
-                                            <span className="font-bold text-stone-900 whitespace-nowrap">{planet}</span>
-                                            <span className="font-semibold text-sky-800 bg-sky-100/70 px-2 py-0.5 rounded-lg text-[11px] whitespace-nowrap">
-                                                {sign}
-                                            </span>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        )}
-
-                        {/* 4. Retrograde & Sign Exchanges */}
-                        <div className="bg-purple-50/40 rounded-2xl p-4 border border-purple-200/80 lg:col-span-2 flex flex-col gap-4">
-                            <div>
-                                <h4 className="text-xs font-black text-rose-900 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                                    <span>🔁</span> Retrograde Planets (Vakri)
-                                </h4>
-                                {nadiResult.nadi_data.retrograde_planets && nadiResult.nadi_data.retrograde_planets.length > 0 ? (
-                                    <div className="flex flex-wrap gap-2">
-                                        {nadiResult.nadi_data.retrograde_planets.map((p, idx) => (
-                                            <span
-                                                key={idx}
-                                                className="text-xs bg-white text-rose-800 px-3 py-1.5 rounded-xl border border-rose-200 font-medium shadow-2xs"
-                                            >
-                                                <strong>{p}</strong> gives effects from previous house
-                                            </span>
-                                        ))}
-                                    </div>
-                                ) : (
-                                    <span className="text-xs text-stone-500 italic bg-white/70 px-3 py-1.5 rounded-xl border border-stone-200 inline-block">
-                                        No major retrograde planets
-                                    </span>
-                                )}
-                            </div>
-
-                            <div className="border-t border-purple-100 pt-3">
-                                <h4 className="text-xs font-black text-purple-900 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                                    <span>🔄</span> Sign Exchanges (Parivartana)
-                                </h4>
-                                {nadiResult.nadi_data.sign_exchanges && nadiResult.nadi_data.sign_exchanges.length > 0 ? (
-                                    <div className="flex flex-wrap gap-2">
-                                        {nadiResult.nadi_data.sign_exchanges.map((ex, idx) => (
-                                            <span
-                                                key={idx}
-                                                className="text-xs bg-white text-purple-900 px-3 py-1.5 rounded-xl border border-purple-200 font-medium shadow-2xs"
-                                            >
-                                                {ex}
-                                            </span>
-                                        ))}
-                                    </div>
-                                ) : (
-                                    <span className="text-xs text-stone-500 italic bg-white/70 px-3 py-1.5 rounded-xl border border-stone-200 inline-block">
-                                        No sign exchange detected
-                                    </span>
-                                )}
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            )}
 
             {/* Ask a Question Section (BNN AI Oracle) */}
             <div id="qa-section" className="bg-white rounded-3xl shadow-sm p-6 border border-stone-200 space-y-4">
