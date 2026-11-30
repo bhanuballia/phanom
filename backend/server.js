@@ -462,6 +462,7 @@ app.use('/api/vastu', createPythonProxy('/api/vastu', 30000));
 app.use('/api/numerology', require('./routes/numerologyHybrid'));
 app.use('/api/numerology', createPythonProxy('/api/numerology', 30000));
 app.use('/api/report', createPythonProxy('/api/report', 45000));
+app.use('/api/nadi', createPythonProxy('/api/nadi', 45000));
 
 app.use('/api/kundali', kundaliRoutes);
 
@@ -473,6 +474,7 @@ app.use('/api/kundali/api/muhurt', createPythonProxy('/api/muhurt', 15000));
 app.use('/api/kundali/api/matchmaking', createPythonProxy('/api/matchmaking', 30000));
 app.use('/api/kundali/api/validate-face', createPythonProxy('/api/validate-face', 30000));
 app.use('/api/kundali/api/analyze-face', createPythonProxy('/api/analyze-face', 45000));
+app.use('/api/kundali/api/nadi', createPythonProxy('/api/nadi', 45000));
 app.use('/api/validate-face', createPythonProxy('/api/validate-face', 30000));
 app.use('/api/analyze-face', createPythonProxy('/api/analyze-face', 45000));
 app.use('/api/kundali/api', (req, res, next) => {

@@ -27,8 +27,9 @@ import {
   Zap,
   Globe
 } from 'lucide-react';
-import { VEDIC_ASTROLOGY_BASE_URL, authAPI, buildAssetUrl } from '../services/api';
+import { VEDIC_ASTROLOGY_BASE_URL, authAPI, buildAssetUrl, API_BASE_URL, PYTHON_ASTRO_URL } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import NadiViewer from '../components/NadiViewer';
 
 // Bhrigu Nandi Nadi Planet Combinations and Significance
 const NADI_PLANET_ROLES = [
@@ -86,7 +87,8 @@ export default function NadiPage() {
     timezone: 5.5
   });
 
-  const [activeTab, setActiveTab] = useState('bhrigu'); // 'bhrigu' | 'dosha' | 'karma' | 'leaf'
+  const [activeTab, setActiveTab] = useState('interactive_viewer'); // 'interactive_viewer' | 'bhrigu' | 'dosha' | 'karma' | 'leaf'
+  const [worksheetDataState, setWorksheetDataState] = useState(null);
   const [isCalculated, setIsCalculated] = useState(false);
   const [loading, setLoading] = useState(false);
   const [astroIndex, setAstroIndex] = useState(0);
@@ -244,22 +246,118 @@ export default function NadiPage() {
     };
   }, [formData.dateOfBirth, formData.timeOfBirth]);
 
+  // Compute or fetch full chart data for NadiViewer
+  const computeChartPayload = (overrideData = null) => {
+    const d = overrideData || formData;
+    const isDobOnly = !d.timeOfBirth || d.timeOfBirth === '12:00';
+    return {
+      name: d.name || 'User',
+      date: d.dateOfBirth,
+      time: d.timeOfBirth || '12:00',
+      lat: d.lat || 28.6139,
+      lon: d.lon || 77.2090,
+      tz_offset: d.timezone || 5.5,
+      gender: d.gender || 'Male',
+      location_name: d.placeOfBirth || 'Birth Location',
+      style: 'minimal',
+      language: 'english',
+      is_approximate: isDobOnly
+    };
+  };
+
+  const loadChartData = async (targetFormData = null) => {
+    const payload = computeChartPayload(targetFormData);
+    if (!payload.date) return;
+    setLoading(true);
+    try {
+      const endpoints = [
+        `${API_BASE_URL}/report/data`,
+        `/api/report/data`,
+        `${PYTHON_ASTRO_URL}/api/report/data`,
+        'https://pinak-bdvt.onrender.com/api/report/data'
+      ];
+      let repRes = null;
+      for (const ep of endpoints) {
+        try {
+          const r = await fetch(ep, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          if (r.ok) {
+            repRes = r;
+            break;
+          }
+        } catch (e) {
+          // try next
+        }
+      }
+      if (repRes && repRes.ok) {
+        const repData = await repRes.json();
+        setWorksheetDataState(repData);
+        setIsCalculated(true);
+      } else {
+        // Fallback local planet calculation
+        setIsCalculated(true);
+      }
+    } catch (err) {
+      setIsCalculated(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Generate Report Dashboard Window opener (same as in Vedic Astrology GenerateReport.jsx)
+  const handleOpenNadiDashboard = () => {
+    const activeDate = formData.dateOfBirth;
+    if (!activeDate) {
+      alert("Please enter at least your Date of Birth.");
+      return;
+    }
+    const isDobOnly = !formData.timeOfBirth || formData.timeOfBirth === '12:00';
+    const params = new URLSearchParams({
+      nadi: 'true',
+      name: formData.name || '',
+      date: activeDate,
+      time: isDobOnly ? '' : formData.timeOfBirth,
+      lat: String(formData.lat || 28.6139),
+      lon: String(formData.lon || 77.2090),
+      tz: String(formData.timezone || 5.5),
+      gender: formData.gender || 'Male',
+      dob_only: isDobOnly ? 'true' : 'false',
+      loc: formData.placeOfBirth || 'Birth Location'
+    });
+
+    try {
+      localStorage.setItem('kundaliFormData', JSON.stringify({
+        name: formData.name || '',
+        date: activeDate,
+        time: isDobOnly ? '' : formData.timeOfBirth,
+        lat: formData.lat || 28.6139,
+        lon: formData.lon || 77.2090,
+        tz: formData.timezone || 5.5,
+        gender: formData.gender || 'Male',
+        location_name: formData.placeOfBirth || '',
+        is_dob_only: isDobOnly
+      }));
+    } catch (e) { }
+
+    const targetUrl = `${VEDIC_ASTROLOGY_BASE_URL}/?${params.toString()}`;
+    const win = window.open(targetUrl, 'NadiViewer', 'width=1250,height=920,menubar=no,toolbar=no,location=no,status=no');
+    if (win) win.focus();
+  };
+
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!formData.dateOfBirth) {
       alert("Please select a date of birth.");
       return;
     }
-    setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
-      setIsCalculated(true);
-    }, 600);
+    loadChartData();
   };
 
   const handleOpenVedicEngine = () => {
-    const url = `${VEDIC_ASTROLOGY_BASE_URL}/?nadi=true&name=${encodeURIComponent(formData.name || 'User')}&date=${encodeURIComponent(formData.dateOfBirth || '')}&time=${encodeURIComponent(formData.timeOfBirth || '12:00')}&lat=${formData.lat}&lon=${formData.lon}&tz_offset=${formData.timezone}&location_name=${encodeURIComponent(formData.placeOfBirth)}`;
-    window.open(url, '_blank', 'noopener,noreferrer');
+    handleOpenNadiDashboard();
   };
 
   const currentAstro = DEFAULT_NADI_ASTROLOGERS[astroIndex];
@@ -494,35 +592,84 @@ export default function NadiPage() {
           {/* Right Column: Nadi Calculations & Interpretations */}
           <div className="lg:col-span-7 space-y-6">
             {/* View Mode Tabs */}
-            <div className="bg-stone-200/70 p-1 rounded-2xl flex items-center gap-1 text-xs font-bold text-stone-700 shadow-inner">
+            <div className="bg-stone-200/70 p-1 rounded-2xl flex flex-wrap items-center gap-1 text-xs font-bold text-stone-700 shadow-inner">
+              <button
+                onClick={() => setActiveTab('interactive_viewer')}
+                className={`flex-1 py-2 px-3 rounded-xl transition flex items-center justify-center gap-1.5 ${activeTab === 'interactive_viewer' ? 'bg-amber-600 text-white shadow-xs' : 'hover:text-stone-950'}`}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Nadi Shastra Studio</span>
+              </button>
               <button
                 onClick={() => setActiveTab('bhrigu')}
-                className={`flex-1 py-2 rounded-xl transition ${activeTab === 'bhrigu' ? 'bg-white text-amber-950 shadow-xs' : 'hover:text-stone-950'}`}
+                className={`flex-1 py-2 px-3 rounded-xl transition ${activeTab === 'bhrigu' ? 'bg-white text-amber-950 shadow-xs' : 'hover:text-stone-950'}`}
               >
-                Bhrigu Nandi Nadi
+                Bhrigu Nandi
               </button>
               <button
                 onClick={() => setActiveTab('dosha')}
-                className={`flex-1 py-2 rounded-xl transition ${activeTab === 'dosha' ? 'bg-white text-amber-950 shadow-xs' : 'hover:text-stone-950'}`}
+                className={`flex-1 py-2 px-3 rounded-xl transition ${activeTab === 'dosha' ? 'bg-white text-amber-950 shadow-xs' : 'hover:text-stone-950'}`}
               >
-                Nadi Dosha Analysis
+                Nadi Dosha
               </button>
               <button
                 onClick={() => setActiveTab('karma')}
-                className={`flex-1 py-2 rounded-xl transition ${activeTab === 'karma' ? 'bg-white text-amber-950 shadow-xs' : 'hover:text-stone-950'}`}
+                className={`flex-1 py-2 px-3 rounded-xl transition ${activeTab === 'karma' ? 'bg-white text-amber-950 shadow-xs' : 'hover:text-stone-950'}`}
               >
-                Jeeva & Karma Karakas
+                Karakas
               </button>
               <button
                 onClick={() => setActiveTab('leaf')}
-                className={`flex-1 py-2 rounded-xl transition ${activeTab === 'leaf' ? 'bg-white text-amber-950 shadow-xs' : 'hover:text-stone-950'}`}
+                className={`flex-1 py-2 px-3 rounded-xl transition ${activeTab === 'leaf' ? 'bg-white text-amber-950 shadow-xs' : 'hover:text-stone-950'}`}
               >
-                Sage Leaves & Remedies
+                Remedies
               </button>
             </div>
 
+            {/* Tab 0: Embedded Full NadiViewer (Worksheet Data or Live Calculated) */}
+            {activeTab === 'interactive_viewer' && (
+              <div className="bg-white rounded-3xl border border-stone-200/80 shadow-sm overflow-hidden p-3 sm:p-5">
+                <div className="flex items-center justify-between mb-4 border-b border-stone-100 pb-3">
+                  <div>
+                    <h3 className="font-serif font-black text-base text-stone-900 flex items-center gap-1.5">
+                      <ScrollText className="w-4 h-4 text-amber-600" />
+                      <span>Interactive Nadi Astrology & Consultation Studio</span>
+                    </h3>
+                    <p className="text-xs text-stone-500 mt-0.5">
+                      Same engine powering the Generate Report Dashboard in Vedic Astrology
+                    </p>
+                  </div>
+                  <button
+                    onClick={handleOpenNadiDashboard}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold transition shadow-xs"
+                    title="Open standalone Nadi Viewer window"
+                  >
+                    <span>Open Standalone ↗</span>
+                  </button>
+                </div>
+
+                <div className="rounded-2xl overflow-hidden border border-stone-200">
+                  <NadiViewer
+                    data={worksheetDataState || {
+                      basic_details: {
+                        name: formData.name || 'User',
+                        birth_date: formData.dateOfBirth,
+                        birth_time: formData.timeOfBirth || '12:00',
+                        birth_place: formData.placeOfBirth || 'New Delhi, India',
+                        lat: formData.lat || 28.6139,
+                        lon: formData.lon || 77.2090,
+                        tz_offset: formData.timezone || 5.5,
+                        gender: formData.gender || 'Male'
+                      },
+                      is_dob_only: !formData.timeOfBirth || formData.timeOfBirth === '12:00'
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
             {/* Calculations Result */}
-            {nadiAnalysis ? (
+            {activeTab !== 'interactive_viewer' && (nadiAnalysis ? (
               <div className="bg-white rounded-3xl border border-stone-200/80 p-5 sm:p-6 shadow-sm space-y-5">
                 {/* Header Summary */}
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
@@ -661,7 +808,7 @@ export default function NadiPage() {
                   Provide your birth date, time, and city on the left to reveal your Nadi Nakshatra, Bhrigu Nandi Nadi Trinal linkages, and past karma indicators.
                 </p>
               </div>
-            )}
+            ))}
           </div>
         </div>
       </main>
