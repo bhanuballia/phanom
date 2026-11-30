@@ -273,28 +273,21 @@ export default function KPCalculator() {
                                 </div>
                                 <div className="flex flex-col text-left leading-tight">
                                     <div className="flex items-center gap-1.5">
-                                        <span className="text-sm sm:text-base font-black uppercase tracking-wide text-slate-950">
+                                        <span className="text-sm sm:text-[28px] font-black uppercase tracking-wide text-slate-950">
                                             First Talk Free
                                         </span>
-                                        <span className="text-[10px] bg-red-600 text-white font-black px-1.5 py-0.2 rounded-full uppercase tracking-wider animate-bounce shadow-xs">
+                                        <span className="text-[20px] bg-red-600 text-white font-black px-1.5 py-0.2 rounded-full uppercase tracking-wider animate-bounce shadow-xs">
                                             FREE
                                         </span>
                                     </div>
-                                    <span className="text-[11px] font-bold text-amber-950 flex items-center gap-1 mt-0.5">
+                                    <span className="text-[26px] font-bold text-amber-950 flex items-center gap-1 mt-0.5">
                                         <span>Talk to KP Astrologer</span>
                                         <ArrowUpRight className="w-3 h-3 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform shrink-0" />
                                     </span>
                                 </div>
                             </Link>
 
-                            <button
-                                onClick={handleOpenVedicEngine}
-                                className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-indigo-800/80 hover:bg-indigo-700 text-indigo-100 hover:text-white border border-indigo-400/40 font-bold text-xs shadow-md transition active:scale-95"
-                                title="Open in Full Vedic Astrology Studio"
-                            >
-                                <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-                                <span>Full KP Studio ↗</span>
-                            </button>
+
                         </div>
                     </div>
                 </div>

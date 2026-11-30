@@ -285,7 +285,7 @@ const exploreServices = [
   { name: 'Ask Prashna', path: `${VEDIC_ASTROLOGY_BASE_URL}/?prashna=true&hide_search=true`, icon: MessageCircle, color: 'from-purple-500 to-indigo-600', isExternal: true },
   { name: 'Ashtamangala Prasna', path: `${VEDIC_ASTROLOGY_BASE_URL}/?ashtamangala=true&hide_search=true`, icon: Sparkles, color: 'from-amber-500 to-red-500', isExternal: true },
   { name: 'KP Astrology', path: '/kp-calculator', icon: Globe, color: 'from-blue-500 to-indigo-600' },
-  { name: 'Nadi Astrology', path: `${VEDIC_ASTROLOGY_BASE_URL}/?nadi=true&hide_search=true`, icon: ScrollText, color: 'from-amber-500 to-orange-600', isExternal: true },
+  { name: 'Nadi Astrology', path: '/nadi-astrology', icon: ScrollText, color: 'from-amber-500 to-orange-600' },
   { name: 'Japa Mala (Mantras)', path: `${VEDIC_ASTROLOGY_BASE_URL}/?mantra=true&hide_search=true`, icon: Sparkles, color: 'from-pink-500 to-rose-600', isExternal: true },
   { name: 'Brahma Muhurt', path: `${VEDIC_ASTROLOGY_BASE_URL}/?brahma_muhurt=true&hide_search=true`, icon: Sun, color: 'from-amber-400 to-orange-500', isExternal: true },
   { name: 'Adv. Nakshatra', path: `${VEDIC_ASTROLOGY_BASE_URL}/?advanced_nakshatra=true&only_planetary=true&hide_search=true`, icon: Star, color: 'from-yellow-500 to-amber-600', isExternal: true },

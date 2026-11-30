@@ -54,6 +54,7 @@ import FaceReadingPage from './pages/FaceReadingPage';
 import VastuShastra from './pages/VastuShastra';
 import VastuAnalyzer from './pages/VastuAnalyzer';
 import KPCalculator from './pages/KPCalculator';
+import NadiPage from './pages/NadiPage';
 import AIAstrologer from './pages/AIAstrologer';
 import LiveChat from './pages/LiveChat';
 import LiveStream from './pages/LiveStream';
@@ -357,6 +358,14 @@ function App() {
             <Route
               path="/kp-astrology"
               element={<KPCalculator />}
+            />
+            <Route
+              path="/nadi-astrology"
+              element={<NadiPage />}
+            />
+            <Route
+              path="/nadi"
+              element={<NadiPage />}
             />
             <Route
               path="/live-chat"
