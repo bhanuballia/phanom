@@ -200,10 +200,6 @@ const generateFallbackDailyPanchang = (query = {}) => {
   const tz = query.tz !== undefined ? parseFloat(query.tz) : 5.5;
   return calculateAstronomicalPanchang(dateStr || new Date(), lat, lon, tz);
 };
-      exact_time: 'प्रातः 07:14 बजे'
-    }
-  };
-};
 
 
 // Robust Fallback generator for Monthly Calendar /panchang/monthly
