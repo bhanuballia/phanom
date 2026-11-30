@@ -284,7 +284,7 @@ const exploreServices = [
   { name: 'Advanced Muhurt', path: `${VEDIC_ASTROLOGY_BASE_URL}/?advanced_muhurt=true&hide_search=true`, icon: Calendar, color: 'from-orange-500 to-amber-600', isExternal: true },
   { name: 'Ask Prashna', path: `${VEDIC_ASTROLOGY_BASE_URL}/?prashna=true&hide_search=true`, icon: MessageCircle, color: 'from-purple-500 to-indigo-600', isExternal: true },
   { name: 'Ashtamangala Prasna', path: `${VEDIC_ASTROLOGY_BASE_URL}/?ashtamangala=true&hide_search=true`, icon: Sparkles, color: 'from-amber-500 to-red-500', isExternal: true },
-  { name: 'KP Astrology', path: `${VEDIC_ASTROLOGY_BASE_URL}/?kp_astrology=true&hide_search=true`, icon: Globe, color: 'from-blue-500 to-indigo-600', isExternal: true },
+  { name: 'KP Astrology', path: '/kp-calculator', icon: Globe, color: 'from-blue-500 to-indigo-600' },
   { name: 'Nadi Astrology', path: `${VEDIC_ASTROLOGY_BASE_URL}/?nadi=true&hide_search=true`, icon: ScrollText, color: 'from-amber-500 to-orange-600', isExternal: true },
   { name: 'Japa Mala (Mantras)', path: `${VEDIC_ASTROLOGY_BASE_URL}/?mantra=true&hide_search=true`, icon: Sparkles, color: 'from-pink-500 to-rose-600', isExternal: true },
   { name: 'Brahma Muhurt', path: `${VEDIC_ASTROLOGY_BASE_URL}/?brahma_muhurt=true&hide_search=true`, icon: Sun, color: 'from-amber-400 to-orange-500', isExternal: true },

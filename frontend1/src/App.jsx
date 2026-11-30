@@ -53,6 +53,7 @@ import PalmistryCalculator from './pages/PalmistryCalculator';
 import FaceReadingPage from './pages/FaceReadingPage';
 import VastuShastra from './pages/VastuShastra';
 import VastuAnalyzer from './pages/VastuAnalyzer';
+import KPCalculator from './pages/KPCalculator';
 import AIAstrologer from './pages/AIAstrologer';
 import LiveChat from './pages/LiveChat';
 import LiveStream from './pages/LiveStream';
@@ -348,6 +349,14 @@ function App() {
                   <VastuAnalyzer />
                 </ProtectedRoute>
               }
+            />
+            <Route
+              path="/kp-calculator"
+              element={<KPCalculator />}
+            />
+            <Route
+              path="/kp-astrology"
+              element={<KPCalculator />}
             />
             <Route
               path="/live-chat"
