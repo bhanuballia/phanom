@@ -211,6 +211,7 @@ const generateFallbackMonthlyCalendar = (query = {}) => {
   const tz = query.tz !== undefined ? parseFloat(query.tz) : 5.5;
   const numDays = new Date(year, month, 0).getDate();
   const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const monthNamesAbbr = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
   const tithisHindi = ['प्रतिपदा', 'द्वितीया', 'तृतीया', 'चतुर्थी', 'पंचमी', 'षष्ठी', 'सप्तमी', 'अष्टमी', 'नवमी', 'दशमी', 'एकादशी', 'द्वादशी', 'त्रयोदशी', 'चतुर्दशी', 'पूर्णिमा / अमावस्या'];
   const nakshatrasHindi = ['अश्विनी', 'भरणी', 'कृत्तिका', 'रोहिणी', 'मृगशिरा', 'आर्द्रा', 'पुनर्वसु', 'पुष्य', 'अश्लेषा', 'मघा', 'पूर्वाफाल्गुनी', 'उत्तराफाल्गुनी', 'हस्त', 'चित्रा', 'स्वाति', 'विशाखा', 'अनुराधा', 'ज्येष्ठा', 'मूल', 'पूर्वाषाढ़ा', 'उत्तराषाढ़ा', 'श्रवण', 'धनिष्ठा', 'शतभिषा', 'पूर्वाभाद्रपद', 'उत्तराभाद्रपद', 'रेवती'];
@@ -227,10 +228,15 @@ const generateFallbackMonthlyCalendar = (query = {}) => {
       // ignore
     }
 
-    const tithiIndex = dailyAstro?.tithi?.index !== undefined ? dailyAstro.tithi.index : ((d - 1) % 30);
-    const paksha = dailyAstro?.paksha || (tithiIndex < 15 ? 'Shukla' : 'Krishna');
+    // Accurate tithi index & paksha from astronomical computation
+    const tithiIndex = dailyAstro?.tithi?.tithi_index !== undefined ? dailyAstro.tithi.tithi_index : ((d - 1) % 30);
+    const paksha = dailyAstro?.tithi?.tithi_name?.includes('Shukla') || tithiIndex < 15 ? 'Shukla' : 'Krishna';
     const baseTithi = (tithiIndex % 15) + 1;
-    const nakIndex = dailyAstro?.nakshatra?.index !== undefined ? dailyAstro.nakshatra.index : ((d + 3) % 27);
+    const nakIndex = dailyAstro?.nakshatra?.nakshatra_index !== undefined ? dailyAstro.nakshatra.nakshatra_index : ((d + 3) % 27);
+
+    // Compute proper next day date string for rollover boundary
+    const nextDate = new Date(year, month - 1, d + 1);
+    const nextDayStr = `${nextDate.getDate()} ${monthNamesAbbr[nextDate.getMonth()]}`;
 
     let festivals = [];
     let ekadashiType = null;
@@ -247,43 +253,51 @@ const generateFallbackMonthlyCalendar = (query = {}) => {
       day: weekdays[dt.getDay()],
       day_num: d,
       day_number: d,
-      sun_rise: dailyAstro?.sunrise || '06:38 AM',
-      sun_set: dailyAstro?.sunset || '05:52 PM',
+      sun_rise: dailyAstro?.sun_rise || dailyAstro?.sunrise || '06:38 AM',
+      sun_set: dailyAstro?.sun_set || dailyAstro?.sunset || '05:52 PM',
       tithi: {
         tithi_index: tithiIndex,
-        tithi_name: dailyAstro?.tithi?.name || `${paksha} Paksha - Tithi ${baseTithi}`,
-        name_hindi: dailyAstro?.tithi?.hindi || tithisHindi[tithiIndex % 15],
-        start_time: dailyAstro?.tithi?.start || '04:15 AM',
-        end_time: dailyAstro?.tithi?.end || '11:45 PM'
+        tithi_name: dailyAstro?.tithi?.tithi_name || `${paksha} Paksha - Tithi ${baseTithi}`,
+        name_hindi: dailyAstro?.tithi?.name_hindi || tithisHindi[tithiIndex % 15],
+        start_time: dailyAstro?.tithi?.start_time || `04:15 AM, ${d} ${monthNamesAbbr[month - 1]}`,
+        end_time: dailyAstro?.tithi?.end_time || `11:45 PM, ${d} ${monthNamesAbbr[month - 1]}`
       },
       nakshatra: {
         nakshatra_index: nakIndex,
-        nakshatra_name: dailyAstro?.nakshatra?.name || nakshatrasHindi[nakIndex % 27],
+        nakshatra_name: dailyAstro?.nakshatra?.nakshatra_name || nakshatrasHindi[nakIndex % 27],
         pada: dailyAstro?.nakshatra?.pada || ((d % 4) + 1)
       },
-      nakshatra_start: dailyAstro?.nakshatra?.start || '06:20 AM',
-      nakshatra_end: dailyAstro?.nakshatra?.end || '04:30 AM',
+      nakshatra_start: dailyAstro?.nakshatra?.start_time || `06:20 AM, ${d} ${monthNamesAbbr[month - 1]}`,
+      nakshatra_end: dailyAstro?.nakshatra?.end_time || `04:30 AM, ${nextDayStr}`,
       yoga: {
-        yoga_index: (d + 6) % 27,
-        yoga_name: dailyAstro?.yoga?.name || 'Saubhagya'
+        yoga_index: dailyAstro?.yoga?.yoga_index !== undefined ? dailyAstro.yoga.yoga_index : ((d + 6) % 27),
+        yoga_name: dailyAstro?.yoga?.yoga_name || 'Saubhagya',
+        value_deg: dailyAstro?.yoga?.value_deg !== undefined ? dailyAstro.yoga.value_deg : null,
+        end_time_short: dailyAstro?.yoga?.end_time_short || null,
+        start_time: dailyAstro?.yoga?.start_time || null,
+        end_time: dailyAstro?.yoga?.end_time || null
       },
       karana: {
-        karana_index: ((d - 1) * 2) % 11,
-        karana_name: dailyAstro?.karana?.name || 'Bava'
+        karana_index: dailyAstro?.karana?.karana_index !== undefined ? dailyAstro.karana.karana_index : (((d - 1) * 2) % 11),
+        karana_name: dailyAstro?.karana?.karana_name || 'Bava'
       },
       muhurtas: {
         abhijit: {
           start: dailyAstro?.muhurtas?.abhijit?.start || '11:48 AM',
           end: dailyAstro?.muhurtas?.abhijit?.end || '12:36 PM'
         },
+        rahu_kaal: {
+          start: dailyAstro?.muhurtas?.rahu_kaal?.start || dailyAstro?.muhurtas?.rahu_kalam?.start || '04:30 PM',
+          end: dailyAstro?.muhurtas?.rahu_kaal?.end || dailyAstro?.muhurtas?.rahu_kalam?.end || '05:55 PM'
+        },
         rahu_kalam: {
-          start: dailyAstro?.muhurtas?.rahu_kaal?.start || '04:30 PM',
-          end: dailyAstro?.muhurtas?.rahu_kaal?.end || '05:55 PM'
+          start: dailyAstro?.muhurtas?.rahu_kaal?.start || dailyAstro?.muhurtas?.rahu_kalam?.start || '04:30 PM',
+          end: dailyAstro?.muhurtas?.rahu_kaal?.end || dailyAstro?.muhurtas?.rahu_kalam?.end || '05:55 PM'
         }
       },
       festivals,
       ekadashi_vrat_type: ekadashiType,
-      is_adhik_maas: false
+      is_adhik_maas: dailyAstro?.is_adhik_maas || false
     });
   }
 

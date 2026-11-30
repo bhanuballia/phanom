@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Navigation from '../components/Navigation';
 import PlaceAutocomplete from '../components/PlaceAutocomplete';
+import NadiViewer from '../components/NadiViewer';
 import {
   ScrollText,
   Sparkles,
@@ -25,52 +26,69 @@ import {
   Heart,
   Flame,
   Zap,
-  Globe
+  Globe,
+  Radio,
+  ExternalLink,
+  MessageCircle,
+  HelpCircle,
+  Lock,
+  ChevronDown
 } from 'lucide-react';
 import { VEDIC_ASTROLOGY_BASE_URL, authAPI, buildAssetUrl, API_BASE_URL, PYTHON_ASTRO_URL } from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import NadiViewer from '../components/NadiViewer';
 
-// Bhrigu Nandi Nadi Planet Combinations and Significance
-const NADI_PLANET_ROLES = [
-  { planet: 'Jupiter (गुरु)', role: 'Jeeva Karaka (The Self, Soul, Wisdom, Life Force)', sign: 'Sagittarius/Pisces' },
-  { planet: 'Saturn (शनि)', role: 'Karma Karaka (Profession, Duty, Labor, Life Obstacles)', sign: 'Capricorn/Aquarius' },
-  { planet: 'Mars (मंगल)', role: 'Bhratri / Shakti Karaka (Energy, Brothers, Courage, Technical)', sign: 'Aries/Scorpio' },
-  { planet: 'Venus (शुक्र)', role: 'Kalatra / Dhana Karaka (Spouse, Luxury, Wealth, Art)', sign: 'Taurus/Libra' },
-  { planet: 'Mercury (बुध)', role: 'Buddhi / Vyapar Karaka (Intellect, Commerce, Speech, Friends)', sign: 'Gemini/Virgo' },
-  { planet: 'Sun (सूर्य)', role: 'Pitri / Atma Karaka (Father, Government, Dignity, Soul)', sign: 'Leo' },
-  { planet: 'Moon (चंद्र)', role: 'Matri / Manah Karaka (Mother, Mind, Water, Travels)', sign: 'Cancer' },
-  { planet: 'Rahu (राहु)', role: 'Maya / Videsh Karaka (Illusion, Foreign Travels, Sudden Events)', sign: 'Co-ruler Aquarius' },
-  { planet: 'Ketu (केतु)', role: 'Moksha / Gnana Karaka (Spirituality, Detachment, Root Causes)', sign: 'Co-ruler Scorpio' }
+// Slogans for Nadi consultations
+const NADI_POPUP_SLOGANS = [
+  "नाड़ी ज्योतिष (ताड़पत्र) के अनुसार मेरे पूर्व जन्म के कर्म और वर्तमान जीवन का मुख्य उद्देश्य क्या है?",
+  "भृगु नंदी नाड़ी के अनुसार मेरे जीव कारक (गुरु) और कर्म कारक (शनि) के मिलन से नौकरी या व्यापार में कब सफलता मिलेगी?",
+  "क्या मेरी कुंडली में नाड़ी दोष (Aadi, Madhya, Antya) है और इसका दांपत्य जीवन पर क्या प्रभाव पड़ेगा?",
+  "अगस्त्य नाड़ी के अनुसार विदेश यात्रा, आकस्मिक धन लाभ और ऋण मुक्ति के क्या अचूक परिहार (Remedies) हैं?"
 ];
 
-// Nadi Doshas & Classifications (Aadi, Madhya, Antya)
-const NADI_TYPES = {
+// Verified default astrologers
+const DEFAULT_NADI_ASTROLOGERS = [
+  { _id: 'astro-7', name: 'Astrologer Ravi Jhangra', specialization: ['Nadi Astrology', 'Bhrigu Nandi Nadi', 'Karma Analysis'], pricing: 9, isAvailable: true, image: '/images/astrologers/ravi-jhangra.jpg', rating: 4.9, exp: '14+ yrs' },
+  { _id: 'astro-1', name: 'Hony Singh K...', specialization: ['Nadi Shastra', 'Palm Leaf Prediction', 'Remedies'], pricing: 16, isAvailable: true, image: '/images/astrologers/hony-singh.jpg', rating: 4.95, exp: '18+ yrs' },
+  { _id: 'astro-4', name: 'Monika Tyagi', specialization: ['Nadi Dosha Nivaran', 'Past Life Karma', 'Relationships'], pricing: 14, isAvailable: true, image: '/images/astrologers/monika-tyagi.jpg', rating: 4.88, exp: '12+ yrs' }
+];
+
+// Planetary Karakas in Bhrigu Nandi Nadi
+const NADI_PLANET_ROLES = [
+  { planet: 'Jupiter (बृहस्पति)', title: 'Jeeva Karaka', role: 'The Self, Vitality, Soul, Wisdom & Higher Knowledge', icon: '🌟', badge: 'bg-amber-100 text-amber-900 border-amber-300' },
+  { planet: 'Saturn (शनि)', title: 'Karma Karaka', role: 'Profession, Livelihood, Duty, Hard Work & Karmic Debt', icon: '⚖️', badge: 'bg-blue-100 text-blue-900 border-blue-300' },
+  { planet: 'Mars (मंगल)', title: 'Bhratri / Shakti Karaka', role: 'Vital Energy, Brothers, Property, Courage, Husband (in female chart)', icon: '⚔️', badge: 'bg-red-100 text-red-900 border-red-300' },
+  { planet: 'Venus (शुक्र)', title: 'Kalatra / Dhana Karaka', role: 'Wife (in male chart), Wealth, Vehicles, Luxury, Refined Arts', icon: '💎', badge: 'bg-pink-100 text-pink-900 border-pink-300' },
+  { planet: 'Mercury (बुध)', title: 'Buddhi / Vyapar Karaka', role: 'Intellect, Business acumen, Writing, Communication, Learning', icon: '🌿', badge: 'bg-emerald-100 text-emerald-900 border-emerald-300' },
+  { planet: 'Sun (सूर्य)', title: 'Pitri / Atma Karaka', role: 'Father, Government Status, Health, Respect, Divine Illumination', icon: '☀️', badge: 'bg-orange-100 text-orange-900 border-orange-300' },
+  { planet: 'Moon (चंद्र)', title: 'Matri / Manah Karaka', role: 'Mother, Emotional Mind, Fluidity, Frequent Travels, Food', icon: '🌙', badge: 'bg-purple-100 text-purple-900 border-purple-300' },
+  { planet: 'Rahu (राहु)', title: 'Maya / Videsh Karaka', role: 'Paternal Grandfather, Illusion, Foreign Lands, Unexpected Events', icon: '🌀', badge: 'bg-slate-100 text-slate-900 border-slate-300' },
+  { planet: 'Ketu (केतु)', title: 'Moksha / Gnana Karaka', role: 'Maternal Grandfather, Liberation, Mysticism, Roots, Occult Vision', icon: '🚩', badge: 'bg-stone-100 text-stone-900 border-stone-300' }
+];
+
+// Nadi Dosha Classifications
+const NADI_DOSHA_INFO = {
   Aadi: {
     name: 'Aadi Nadi (वात / Vata Element)',
-    ruler: 'Prana / Wind',
+    ruler: 'Prana / Wind / Kinetic Energy',
     nakshatras: ['Ashwini', 'Ardra', 'Punarvasu', 'Uttara Phalguni', 'Hasta', 'Jyeshtha', 'Mula', 'Shatabhisha', 'Purva Bhadrapada'],
-    description: 'Governs nervous system, movement, mental vitality and spiritual quickness.'
+    description: 'Governs nervous vitality, cognitive speed, movement, respiratory strength, and spiritual agility.',
+    nature: 'Airy & Quick'
   },
   Madhya: {
     name: 'Madhya Nadi (पित्त / Pitta Element)',
-    ruler: 'Tejas / Fire',
+    ruler: 'Tejas / Fire / Metabolic Heat',
     nakshatras: ['Bharani', 'Mrigashira', 'Pushya', 'Purva Phalguni', 'Chitra', 'Anuradha', 'Purva Ashadha', 'Dhanishta', 'Uttara Bhadrapada'],
-    description: 'Governs metabolic fire, digestive power, courage, passion and physical energy.'
+    description: 'Governs metabolic fire, digestive enzymes, ambition, passion, leadership, and muscular drive.',
+    nature: 'Fiery & Radiant'
   },
   Antya: {
     name: 'Antya Nadi (कफ / Kapha Element)',
-    ruler: 'Jala / Water',
+    ruler: 'Jala / Water / Structural Stability',
     nakshatras: ['Krittika', 'Rohini', 'Ashlesha', 'Magha', 'Swati', 'Vishakha', 'Uttara Ashadha', 'Shravana', 'Revati'],
-    description: 'Governs fluid balance, stability, calm stamina, endurance and cellular growth.'
+    description: 'Governs bodily immunity, cellular moisture, peaceful endurance, grounding stamina, and emotional bonding.',
+    nature: 'Watery & Solid'
   }
 };
-
-const DEFAULT_NADI_ASTROLOGERS = [
-  { _id: 'astro-7', name: 'Astrologer Ravi Jhangra', specialization: ['Nadi Astrology', 'Bhrigu Nandi Nadi', 'Karma Analysis'], pricing: 9, isAvailable: true, image: '/images/astrologers/ravi-jhangra.jpg' },
-  { _id: 'astro-1', name: 'Hony Singh K...', specialization: ['Nadi Shastra', 'Palm Leaf Prediction', 'Remedies'], pricing: 16, isAvailable: true, image: '/images/astrologers/hony-singh.jpg' },
-  { _id: 'astro-4', name: 'Monika Tyagi', specialization: ['Nadi Dosha Nivaran', 'Past Life Karma', 'Relationships'], pricing: 14, isAvailable: true, image: '/images/astrologers/monika-tyagi.jpg' }
-];
 
 export default function NadiPage() {
   const navigate = useNavigate();
@@ -87,17 +105,17 @@ export default function NadiPage() {
     timezone: 5.5
   });
 
-  const [activeTab, setActiveTab] = useState('interactive_viewer'); // 'interactive_viewer' | 'bhrigu' | 'dosha' | 'karma' | 'leaf'
-  const [worksheetDataState, setWorksheetDataState] = useState(null);
+  // Active view: 'studio' (NadiViewer Q&A) | 'bhrigu' | 'dosha' | 'karakas' | 'remedies'
+  const [activeTab, setActiveTab] = useState('studio');
   const [isCalculated, setIsCalculated] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [worksheetDataState, setWorksheetDataState] = useState(null);
+
+  // Astrologer index rotating every 5s
   const [astroIndex, setAstroIndex] = useState(0);
 
-  // Automatically fill birth details: prioritize logged-in user, then worksheetData / localStorage
+  // Auto-fill logged-in user details
   useEffect(() => {
-    let populatedFromUser = false;
-
-    // 1. If user is logged in, extract their registered profile details
     if (user) {
       const userName = user.name || (user.firstName || user.lastName ? `${user.firstName || ''} ${user.lastName || ''}`.trim() : '');
       let userDob = '';
@@ -130,11 +148,9 @@ export default function NadiPage() {
           lon: userLon !== null && !isNaN(userLon) ? userLon : prev.lon,
           timezone: userTz !== null && !isNaN(userTz) ? userTz : prev.timezone
         }));
-        populatedFromUser = true;
       }
     }
 
-    // 2. Fallback / supplement with saved worksheetData if present
     try {
       const saved = localStorage.getItem('worksheetData');
       if (saved) {
@@ -167,14 +183,13 @@ export default function NadiPage() {
     return () => clearInterval(timer);
   }, []);
 
-  // Compute Nadi Nakshatra, Dosha, Trinal Directional Links
+  // Compute Nadi Nakshatra & Trinal connections
   const nadiAnalysis = useMemo(() => {
     if (!formData.dateOfBirth) return null;
 
     const [year, month, day] = formData.dateOfBirth.split('-').map(Number);
     const [hours, minutes] = (formData.timeOfBirth || '12:00').split(':').map(Number);
 
-    // Approximate Moon Longitude for Nakshatra calculation
     const approxMoonDeg = ((day * 13.1 + hours * 0.55 + month * 12 + 45) % 360);
     const nakIndex = Math.floor(approxMoonDeg / (360 / 27));
 
@@ -187,18 +202,16 @@ export default function NadiPage() {
     ];
     const userNakshatra = nakshatraNames[nakIndex % 27];
 
-    // Determine user Nadi type (Aadi, Madhya, Antya)
     let userNadiKey = 'Aadi';
-    if (NADI_TYPES.Aadi.nakshatras.includes(userNakshatra)) {
+    if (NADI_DOSHA_INFO.Aadi.nakshatras.includes(userNakshatra)) {
       userNadiKey = 'Aadi';
-    } else if (NADI_TYPES.Madhya.nakshatras.includes(userNakshatra)) {
+    } else if (NADI_DOSHA_INFO.Madhya.nakshatras.includes(userNakshatra)) {
       userNadiKey = 'Madhya';
     } else {
       userNadiKey = 'Antya';
     }
-    const userNadi = NADI_TYPES[userNadiKey];
+    const userNadi = NADI_DOSHA_INFO[userNadiKey];
 
-    // Bhrigu Nandi Nadi Trinal (1-5-9) Directional Linkages
     const jupiterPos = (year * 30 + month * 2.5 + day + 120) % 360;
     const saturnPos = (year * 12 + month + 240) % 360;
     const venusPos = (month * 30 + day + 20) % 360;
@@ -215,22 +228,24 @@ export default function NadiPage() {
     const jupiterElement = elements[jupiterSignIdx % 4];
     const saturnElement = elements[saturnSignIdx % 4];
 
-    // Nadi planetary combinations
     const combinations = [
       {
-        yoga: 'Guru-Shani Yoga (Dharmakarmadhipati / Brahma Yoga)',
-        desc: 'Jupiter and Saturn harmonic resonance: Dedication to righteous profession, public service, steady leadership and lasting social respect.',
-        active: (saturnSignIdx % 4) === (jupiterSignIdx % 4) || Math.abs(saturnSignIdx - jupiterSignIdx) <= 1
+        title: 'Guru - Shani Sambandha (Jeeva & Karma Resonance)',
+        tag: 'Dharma-Karmadhipati',
+        status: (saturnSignIdx % 4) === (jupiterSignIdx % 4) || Math.abs(saturnSignIdx - jupiterSignIdx) <= 1,
+        desc: 'Harmonious alignment between Soul and Duty. Indicates high administrative ethics, steadfast career patience, and respect from superiors.'
       },
       {
-        yoga: 'Guru-Shukra Yoga (Jeeva-Dhana Maha Yoga)',
-        desc: 'Jupiter aligned with Venus: Great fortune, marital happiness, affinity for high learning, wealth accumulation and spiritual diplomacy.',
-        active: (venusSignIdx % 4) === (jupiterSignIdx % 4) || Math.abs(venusSignIdx - jupiterSignIdx) <= 2
+        title: 'Guru - Shukra Sambandha (Jeeva & Dhana Yoga)',
+        tag: 'Maha Bhagyodaya',
+        status: (venusSignIdx % 4) === (jupiterSignIdx % 4) || Math.abs(venusSignIdx - jupiterSignIdx) <= 2,
+        desc: 'Soul wisdom meets luxury and fortune. Fosters harmonious relationships, creative eloquence, prosperity, and spiritual philanthropy.'
       },
       {
-        yoga: 'Kuja-Shani Yoga (Karma-Shakti Bandhana)',
-        desc: 'Mars connected with Saturn: Technical prowess, real-estate opportunities, high resilience; requires calm temperament in partnership.',
-        active: (marsSignIdx % 4) === (saturnSignIdx % 4) || Math.abs(marsSignIdx - saturnSignIdx) <= 1
+        title: 'Kuja - Shani Sambandha (Karma & Shakti Union)',
+        tag: 'Karma Parakrama',
+        status: (marsSignIdx % 4) === (saturnSignIdx % 4) || Math.abs(marsSignIdx - saturnSignIdx) <= 1,
+        desc: 'Dynamic courage channeled into professional rigor. Highly auspicious for engineers, builders, surgeons, and land transactions.'
       }
     ];
 
@@ -246,72 +261,11 @@ export default function NadiPage() {
     };
   }, [formData.dateOfBirth, formData.timeOfBirth]);
 
-  // Compute or fetch full chart data for NadiViewer
-  const computeChartPayload = (overrideData = null) => {
-    const d = overrideData || formData;
-    const isDobOnly = !d.timeOfBirth || d.timeOfBirth === '12:00';
-    return {
-      name: d.name || 'User',
-      date: d.dateOfBirth,
-      time: d.timeOfBirth || '12:00',
-      lat: d.lat || 28.6139,
-      lon: d.lon || 77.2090,
-      tz_offset: d.timezone || 5.5,
-      gender: d.gender || 'Male',
-      location_name: d.placeOfBirth || 'Birth Location',
-      style: 'minimal',
-      language: 'english',
-      is_approximate: isDobOnly
-    };
-  };
-
-  const loadChartData = async (targetFormData = null) => {
-    const payload = computeChartPayload(targetFormData);
-    if (!payload.date) return;
-    setLoading(true);
-    try {
-      const endpoints = [
-        `${API_BASE_URL}/report/data`,
-        `/api/report/data`,
-        `${PYTHON_ASTRO_URL}/api/report/data`,
-        'https://pinak-bdvt.onrender.com/api/report/data'
-      ];
-      let repRes = null;
-      for (const ep of endpoints) {
-        try {
-          const r = await fetch(ep, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-          });
-          if (r.ok) {
-            repRes = r;
-            break;
-          }
-        } catch (e) {
-          // try next
-        }
-      }
-      if (repRes && repRes.ok) {
-        const repData = await repRes.json();
-        setWorksheetDataState(repData);
-        setIsCalculated(true);
-      } else {
-        // Fallback local planet calculation
-        setIsCalculated(true);
-      }
-    } catch (err) {
-      setIsCalculated(true);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Generate Report Dashboard Window opener (same as in Vedic Astrology GenerateReport.jsx)
+  // Open standalone NadiViewer Window (exact match with GenerateReport.jsx in Vedic Astrology)
   const handleOpenNadiDashboard = () => {
     const activeDate = formData.dateOfBirth;
     if (!activeDate) {
-      alert("Please enter at least your Date of Birth.");
+      alert("Please enter at least your Date of Birth in the birth details form.");
       return;
     }
     const isDobOnly = !formData.timeOfBirth || formData.timeOfBirth === '12:00';
@@ -343,21 +297,58 @@ export default function NadiPage() {
     } catch (e) { }
 
     const targetUrl = `${VEDIC_ASTROLOGY_BASE_URL}/?${params.toString()}`;
-    const win = window.open(targetUrl, 'NadiViewer', 'width=1250,height=920,menubar=no,toolbar=no,location=no,status=no');
+    const win = window.open(targetUrl, 'NadiViewer', 'width=1280,height=920,menubar=no,toolbar=no,location=no,status=no');
     if (win) win.focus();
   };
 
-  const handleSubmit = (e) => {
+  const handleCalculateForm = async (e) => {
     e.preventDefault();
     if (!formData.dateOfBirth) {
-      alert("Please select a date of birth.");
+      alert("Please enter Date of Birth.");
       return;
     }
-    loadChartData();
-  };
+    setLoading(true);
+    try {
+      const payload = {
+        name: formData.name || 'User',
+        date: formData.dateOfBirth,
+        time: formData.timeOfBirth || '12:00',
+        lat: formData.lat || 28.6139,
+        lon: formData.lon || 77.2090,
+        tz_offset: formData.timezone || 5.5,
+        gender: formData.gender || 'Male',
+        location_name: formData.placeOfBirth || 'Birth Location',
+        style: 'minimal',
+        language: 'english',
+        is_approximate: !formData.timeOfBirth || formData.timeOfBirth === '12:00'
+      };
 
-  const handleOpenVedicEngine = () => {
-    handleOpenNadiDashboard();
+      const endpoints = [
+        `${API_BASE_URL}/report/data`,
+        `/api/report/data`,
+        `${PYTHON_ASTRO_URL}/api/report/data`,
+        'https://pinak-bdvt.onrender.com/api/report/data'
+      ];
+      for (const ep of endpoints) {
+        try {
+          const r = await fetch(ep, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          if (r.ok) {
+            const data = await r.json();
+            setWorksheetDataState(data);
+            break;
+          }
+        } catch {
+          // ignore
+        }
+      }
+      setIsCalculated(true);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const currentAstro = DEFAULT_NADI_ASTROLOGERS[astroIndex];
@@ -366,40 +357,43 @@ export default function NadiPage() {
     <div className="min-h-screen bg-[#faf8f5] text-stone-900 flex flex-col font-sans">
       <Navigation />
 
-      {/* Top Breadcrumb & Hero Header */}
-      <section className="bg-gradient-to-b from-amber-950 via-slate-900 to-amber-900 text-white py-10 px-4 sm:px-6 relative overflow-hidden">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-amber-500/15 via-transparent to-transparent pointer-events-none" />
+      {/* Hero Header with Gold/Bronze Gradient & First Talk Free Badge */}
+      <section className="bg-gradient-to-b from-[#1b120c] via-[#26170e] to-[#160d07] text-white py-10 px-4 sm:px-6 relative overflow-hidden border-b border-amber-900/40">
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-amber-500/20 via-orange-950/20 to-transparent pointer-events-none" />
+        
+        {/* Decorative Watermark / Background Icon */}
+        <ScrollText className="w-96 h-96 absolute -right-20 -bottom-24 text-amber-500/5 pointer-events-none rotate-12" />
 
         <div className="max-w-7xl mx-auto relative z-10 space-y-3">
-          <div className="flex items-center gap-2 text-xs text-amber-200">
+          <div className="flex items-center gap-2 text-xs text-amber-200/80">
             <Link to="/" className="hover:text-amber-300 transition">Home</Link>
-            <ChevronRight className="w-3.5 h-3.5" />
-            <span className="text-amber-400 font-semibold">Nadi Astrology (नाड़ी ज्योतिष)</span>
+            <ChevronRight className="w-3.5 h-3.5 text-stone-500" />
+            <span className="text-amber-400 font-semibold">Nadi Astrology (नाड़ी ज्योतिष व ताड़पत्र शास्त्र)</span>
           </div>
 
-          <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-            <div>
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/30 text-xs font-bold uppercase tracking-wider mb-2">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div className="max-w-3xl space-y-2">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gradient-to-r from-amber-500/20 to-orange-500/20 text-amber-300 border border-amber-400/40 text-xs font-bold uppercase tracking-wider">
                 <ScrollText className="w-3.5 h-3.5 text-amber-300" />
-                <span>Bhrigu Nandi Nadi &bull; Palm Leaf Wisdom &bull; Karaka Synthesis</span>
+                <span>Bhrigu Nandi Nadi &bull; Agastya Palm Leaf Wisdom &bull; Karaka Synthesis</span>
               </div>
-              <h1 className="text-3xl sm:text-4xl font-serif font-black tracking-tight text-white">
-                Nadi Astrology & Past Life Karma Analysis
+              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-serif font-black tracking-tight text-white leading-tight">
+                नाड़ी ज्योतिष (Nadi Astrology & Karma Studio)
               </h1>
-              <p className="text-amber-200/90 text-sm sm:text-base max-w-2xl mt-1">
-                Explore your soul's karmic blueprint, Jeeva & Karma Karaka connections, Nadi Dosha, and planetary conjunctions according to ancient Maharishi traditions.
+              <p className="text-amber-100/80 text-sm sm:text-base leading-relaxed">
+                Unlock ancient Palm Leaf secrets, Jeeva-Karma alignments, Nadi Dosha rectification, and ask questions across 9 spheres of life using the authentic Maharishi Bhrigu tradition.
               </p>
             </div>
 
-            {/* Right Side: First Talk Free CTA Flex Box & Engine Link */}
+            {/* Right Side CTAs */}
             <div className="shrink-0 flex flex-wrap items-center gap-3">
               <Link
                 to="/astrologers"
                 title="First Talk Free with Verified Nadi Master"
-                className="group relative inline-flex items-center gap-3 px-4 py-2 sm:px-5 sm:py-2.5 rounded-2xl bg-gradient-to-r from-amber-400 via-orange-500 to-amber-500 text-slate-950 font-extrabold shadow-xl shadow-amber-500/25 hover:shadow-amber-500/40 border border-yellow-200/90 hover:scale-105 active:scale-95 transition-all duration-300 cursor-pointer overflow-hidden"
+                className="group relative inline-flex items-center gap-3 px-5 py-3 rounded-2xl bg-gradient-to-r from-amber-400 via-orange-500 to-amber-500 text-slate-950 font-extrabold shadow-xl shadow-amber-500/20 hover:shadow-amber-500/40 border border-yellow-200/90 hover:scale-105 active:scale-95 transition-all duration-300 cursor-pointer overflow-hidden"
               >
-                <div className="w-9 h-9 rounded-full bg-white/95 text-amber-900 flex items-center justify-center shadow-md group-hover:rotate-12 transition-transform shrink-0">
-                  <PhoneCall className="w-4 h-4 text-orange-600 animate-pulse" />
+                <div className="w-10 h-10 rounded-full bg-white text-amber-900 flex items-center justify-center shadow-md group-hover:rotate-12 transition-transform shrink-0">
+                  <PhoneCall className="w-5 h-5 text-orange-600 animate-pulse" />
                 </div>
                 <div className="flex flex-col text-left leading-tight">
                   <div className="flex items-center gap-1.5">
@@ -418,25 +412,27 @@ export default function NadiPage() {
               </Link>
 
               <button
-                onClick={handleOpenVedicEngine}
-                className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-amber-800/80 hover:bg-amber-700 text-amber-100 hover:text-white border border-amber-400/40 font-bold text-xs shadow-md transition active:scale-95"
-                title="Open in Full Vedic Astrology Studio"
+                onClick={handleOpenNadiDashboard}
+                className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl bg-white/10 hover:bg-white/20 text-white border border-amber-300/30 font-bold text-xs shadow-md transition active:scale-95 backdrop-blur-md"
+                title="Open Standalone Nadi Dashboard Window"
               >
-                <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-                <span>Full Nadi Studio ↗</span>
+                <ExternalLink className="w-4 h-4 text-amber-300" />
+                <span>Standalone Window ↗</span>
               </button>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Main Content Layout */}
+      {/* Main Container */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 w-full flex-1 space-y-8">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
 
-          {/* Left Column: Form & Live Astrologer */}
+          {/* Left Column (5 Cols): Form & Live Consultation */}
           <div className="lg:col-span-5 space-y-6">
-            <div className="bg-white rounded-3xl border border-stone-200/80 p-5 sm:p-6 shadow-sm space-y-5">
+            
+            {/* Enter Birth Details Card */}
+            <div className="bg-white rounded-3xl border border-stone-200/90 p-5 sm:p-6 shadow-sm space-y-5">
               <div className="flex items-center justify-between border-b border-stone-100 pb-3">
                 <div>
                   <h2 className="font-serif font-black text-lg text-stone-900 flex items-center gap-2">
@@ -445,17 +441,17 @@ export default function NadiPage() {
                   </h2>
                   {user && (
                     <p className="text-[11px] text-emerald-700 font-semibold flex items-center gap-1 mt-0.5">
-                      <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                      <span>Auto-filled from your profile ({user.name || user.email})</span>
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>Auto-filled from profile ({user.name || user.email})</span>
                     </p>
                   )}
                 </div>
-                <span className="text-[11px] bg-amber-50 text-amber-800 font-semibold px-2 py-0.5 rounded-md border border-amber-200 shrink-0">
+                <span className="text-[11px] bg-amber-50 text-amber-900 font-bold px-2.5 py-0.5 rounded-full border border-amber-200 shrink-0">
                   Bhrigu Nandi
                 </span>
               </div>
 
-              <form onSubmit={handleSubmit} className="space-y-4 text-xs sm:text-sm">
+              <form onSubmit={handleCalculateForm} className="space-y-4 text-xs sm:text-sm">
                 <div>
                   <label className="block font-semibold text-stone-700 mb-1">Full Name</label>
                   <input
@@ -463,7 +459,7 @@ export default function NadiPage() {
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                     placeholder="e.g. Ramesh Patel"
-                    className="w-full px-3 py-2 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-amber-500 bg-stone-50/50"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-amber-500 bg-stone-50/50"
                   />
                 </div>
 
@@ -492,73 +488,108 @@ export default function NadiPage() {
                   </div>
                 </div>
 
-                <div>
-                  <label className="block font-semibold text-stone-700 mb-1">Birth Place / City</label>
-                  <PlaceAutocomplete
-                    initialValue={formData.placeOfBirth}
-                    onSelect={(place) => {
-                      if (place) {
-                        setFormData(prev => ({
-                          ...prev,
-                          placeOfBirth: place.name || place.formatted || prev.placeOfBirth,
-                          lat: place.lat || prev.lat,
-                          lon: place.lon || prev.lon,
-                          timezone: place.tz !== undefined ? place.tz : prev.timezone
-                        }));
-                      }
-                    }}
-                  />
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-semibold text-stone-700 mb-1">Gender</label>
+                    <select
+                      value={formData.gender}
+                      onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-amber-500 bg-stone-50/50"
+                    >
+                      <option value="Male">Male (पुरुष)</option>
+                      <option value="Female">Female (स्त्री)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-stone-700 mb-1">Birth City / Location</label>
+                    <PlaceAutocomplete
+                      initialValue={formData.placeOfBirth}
+                      onSelect={(place) => {
+                        if (place) {
+                          setFormData(prev => ({
+                            ...prev,
+                            placeOfBirth: place.name || place.formatted || prev.placeOfBirth,
+                            lat: place.lat || prev.lat,
+                            lon: place.lon || prev.lon,
+                            timezone: place.tz !== undefined ? place.tz : prev.timezone
+                          }));
+                        }
+                      }}
+                    />
+                  </div>
                 </div>
 
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-700 hover:to-orange-700 text-white font-bold text-sm shadow-md transition active:scale-98 flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  {loading ? (
-                    <>
-                      <RefreshCw className="w-4 h-4 animate-spin" />
-                      <span>Deciphering Nadi Leaves...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className="w-4 h-4 text-amber-200" />
-                      <span>Calculate Nadi Analysis</span>
-                    </>
-                  )}
-                </button>
+                <div className="pt-2 flex flex-col gap-2">
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-600 via-orange-600 to-amber-700 hover:from-amber-700 hover:to-orange-700 text-white font-bold text-sm shadow-md transition active:scale-98 flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    {loading ? (
+                      <>
+                        <RefreshCw className="w-4 h-4 animate-spin" />
+                        <span>Deciphering Nadi Leaves...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="w-4 h-4 text-amber-200" />
+                        <span>Calculate Nadi Chart & Activate Studio</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleOpenNadiDashboard}
+                    className="w-full py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300/80 font-bold text-xs transition flex items-center justify-center gap-2"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5 text-amber-700" />
+                    <span>Launch Generate Report Dashboard Window</span>
+                  </button>
+                </div>
               </form>
             </div>
 
             {/* Rotating Astrologer Flex Banner (5-second rotation) */}
-            <div className="bg-gradient-to-br from-amber-50 to-orange-50 border border-amber-300/80 rounded-3xl p-4 shadow-sm relative overflow-hidden">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-amber-900 bg-amber-200/80 px-2.5 py-0.5 rounded-full flex items-center gap-1.5">
+            <div className="bg-gradient-to-br from-amber-50 via-orange-50/40 to-yellow-50 border border-amber-300 rounded-3xl p-5 shadow-sm relative overflow-hidden">
+              <div className="flex items-center justify-between mb-3.5">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-amber-950 bg-amber-200/90 px-3 py-1 rounded-full flex items-center gap-1.5 shadow-2xs">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                   Live Nadi Shastra Consultation
                 </span>
-                <span className="text-xs text-amber-800 font-semibold">₹{currentAstro.pricing}/min</span>
+                <span className="text-xs text-amber-900 font-extrabold">₹{currentAstro.pricing}/min</span>
               </div>
 
-              <div className="flex items-center gap-3.5">
-                <img
-                  src={buildAssetUrl(currentAstro.image)}
-                  alt={currentAstro.name}
-                  className="w-14 h-14 rounded-2xl object-cover border-2 border-amber-400 shadow-sm shrink-0"
-                  onError={(e) => { e.currentTarget.src = '/images/astrologers/ravi-jhangra.jpg'; }}
-                />
+              <div className="flex items-center gap-4">
+                <div className="relative shrink-0">
+                  <img
+                    src={buildAssetUrl(currentAstro.image)}
+                    alt={currentAstro.name}
+                    className="w-16 h-16 rounded-2xl object-cover border-2 border-amber-400 shadow-md"
+                    onError={(e) => { e.currentTarget.src = '/images/astrologers/ravi-jhangra.jpg'; }}
+                  />
+                  <span className="absolute -bottom-1 -right-1 bg-emerald-500 text-white text-[9px] font-black px-1.5 py-0.2 rounded-full border border-white">
+                    LIVE
+                  </span>
+                </div>
+
                 <div className="min-w-0 flex-1">
-                  <h4 className="font-bold text-stone-900 text-sm truncate">{currentAstro.name}</h4>
-                  <p className="text-xs text-stone-600 truncate">{currentAstro.specialization.join(', ')}</p>
-                  <p className="text-[11px] text-amber-800 font-medium mt-0.5">Verified Bhrigu Nandi Nadi Master</p>
+                  <h4 className="font-serif font-bold text-stone-900 text-base truncate">{currentAstro.name}</h4>
+                  <p className="text-xs text-stone-600 truncate mt-0.5">{currentAstro.specialization.join(', ')}</p>
+                  <div className="flex items-center gap-2 text-[11px] text-amber-800 font-semibold mt-1">
+                    <span className="flex items-center gap-0.5 text-amber-600">★ {currentAstro.rating}</span>
+                    <span>&bull;</span>
+                    <span>{currentAstro.exp} Experience</span>
+                  </div>
                 </div>
               </div>
 
-              <div className="mt-3.5 pt-3 border-t border-amber-200 flex items-center justify-between">
-                <span className="text-xs text-stone-600">Connect in 60 seconds</span>
+              <div className="mt-4 pt-3.5 border-t border-amber-200/80 flex items-center justify-between">
+                <span className="text-xs text-stone-600 font-medium">Connect instantly via call or chat</span>
                 <Link
                   to="/booking"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-stone-950 font-bold text-xs shadow-xs transition"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-stone-950 font-bold text-xs shadow-xs transition hover:scale-105 active:scale-95"
                 >
                   <PhoneCall className="w-3.5 h-3.5" />
                   <span>Call Astrologer</span>
@@ -566,85 +597,86 @@ export default function NadiPage() {
               </div>
             </div>
 
-            {/* Ancient Nadi Principles Informational Card */}
-            <div className="bg-white rounded-3xl border border-stone-200/80 p-5 space-y-3 text-xs text-stone-700">
-              <h3 className="font-bold text-stone-900 text-sm flex items-center gap-1.5">
+            {/* Core Nadi Principles Card */}
+            <div className="bg-white rounded-3xl border border-stone-200/90 p-5 space-y-3.5 text-xs text-stone-700">
+              <h3 className="font-serif font-black text-stone-900 text-sm flex items-center gap-2">
                 <BookOpen className="w-4 h-4 text-amber-600" />
-                <span>Foundations of Nadi Astrology</span>
+                <span>Foundations of Maharishi Nadi Shastra</span>
               </h3>
-              <ul className="space-y-2 leading-relaxed">
-                <li className="flex items-start gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                  <span><strong>Planets as Karakas:</strong> In Nadi, house lords are secondary; Jupiter represents you (Jeeva), and Saturn signifies your work (Karma).</span>
+              <ul className="space-y-2.5 leading-relaxed">
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                  <span><strong>Planets as Prime Karakas:</strong> Jupiter embodies the Soul (Jeeva), Saturn drives Profession (Karma), Venus mirrors Wealth and Spouse, and Mars commands Energy.</span>
                 </li>
-                <li className="flex items-start gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                  <span><strong>Directional Trines (1-5-9):</strong> Planets in same triangular direction (Dharma, Artha, Kama, Moksha) fuse their energy without physical conjunction.</span>
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                  <span><strong>Trinal Directional Fusion (1-5-9):</strong> Planets positioned in the same directional triangle connect their destiny and influence your life path effortlessly.</span>
                 </li>
-                <li className="flex items-start gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                  <span><strong>Karmic Leaves:</strong> Written by Sages Agastya, Bhrigu, and Kaushika, revealing past life roots, present destiny, and specific pariharas (remedies).</span>
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                  <span><strong>Ancient Palm Leaf Chapters (Kandams):</strong> Authored by Sage Agastya & Sage Bhrigu, detailing past life karma, present hurdles, and consecrated remedial visits.</span>
                 </li>
               </ul>
             </div>
           </div>
 
-          {/* Right Column: Nadi Calculations & Interpretations */}
+          {/* Right Column (7 Cols): Studio Tabs & Interactive Analysis */}
           <div className="lg:col-span-7 space-y-6">
-            {/* View Mode Tabs */}
-            <div className="bg-stone-200/70 p-1 rounded-2xl flex flex-wrap items-center gap-1 text-xs font-bold text-stone-700 shadow-inner">
+
+            {/* Tab Navigation Controls */}
+            <div className="bg-stone-200/70 p-1.5 rounded-2xl flex flex-wrap items-center gap-1 text-xs font-bold text-stone-700 shadow-inner">
               <button
-                onClick={() => setActiveTab('interactive_viewer')}
-                className={`flex-1 py-2 px-3 rounded-xl transition flex items-center justify-center gap-1.5 ${activeTab === 'interactive_viewer' ? 'bg-amber-600 text-white shadow-xs' : 'hover:text-stone-950'}`}
+                onClick={() => setActiveTab('studio')}
+                className={`flex-1 py-2.5 px-3 rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer ${activeTab === 'studio' ? 'bg-amber-600 text-white shadow-sm' : 'hover:text-stone-950 hover:bg-stone-100/60'}`}
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>Nadi Shastra Studio</span>
               </button>
               <button
                 onClick={() => setActiveTab('bhrigu')}
-                className={`flex-1 py-2 px-3 rounded-xl transition ${activeTab === 'bhrigu' ? 'bg-white text-amber-950 shadow-xs' : 'hover:text-stone-950'}`}
+                className={`flex-1 py-2.5 px-3 rounded-xl transition cursor-pointer ${activeTab === 'bhrigu' ? 'bg-white text-amber-950 shadow-sm' : 'hover:text-stone-950 hover:bg-stone-100/60'}`}
               >
                 Bhrigu Nandi
               </button>
               <button
                 onClick={() => setActiveTab('dosha')}
-                className={`flex-1 py-2 px-3 rounded-xl transition ${activeTab === 'dosha' ? 'bg-white text-amber-950 shadow-xs' : 'hover:text-stone-950'}`}
+                className={`flex-1 py-2.5 px-3 rounded-xl transition cursor-pointer ${activeTab === 'dosha' ? 'bg-white text-amber-950 shadow-sm' : 'hover:text-stone-950 hover:bg-stone-100/60'}`}
               >
                 Nadi Dosha
               </button>
               <button
-                onClick={() => setActiveTab('karma')}
-                className={`flex-1 py-2 px-3 rounded-xl transition ${activeTab === 'karma' ? 'bg-white text-amber-950 shadow-xs' : 'hover:text-stone-950'}`}
+                onClick={() => setActiveTab('karakas')}
+                className={`flex-1 py-2.5 px-3 rounded-xl transition cursor-pointer ${activeTab === 'karakas' ? 'bg-white text-amber-950 shadow-sm' : 'hover:text-stone-950 hover:bg-stone-100/60'}`}
               >
-                Karakas
+                9 Karakas
               </button>
               <button
-                onClick={() => setActiveTab('leaf')}
-                className={`flex-1 py-2 px-3 rounded-xl transition ${activeTab === 'leaf' ? 'bg-white text-amber-950 shadow-xs' : 'hover:text-stone-950'}`}
+                onClick={() => setActiveTab('remedies')}
+                className={`flex-1 py-2.5 px-3 rounded-xl transition cursor-pointer ${activeTab === 'remedies' ? 'bg-white text-amber-950 shadow-sm' : 'hover:text-stone-950 hover:bg-stone-100/60'}`}
               >
-                Remedies
+                Karmic Remedies
               </button>
             </div>
 
-            {/* Tab 0: Embedded Full NadiViewer (Worksheet Data or Live Calculated) */}
-            {activeTab === 'interactive_viewer' && (
-              <div className="bg-white rounded-3xl border border-stone-200/80 shadow-sm overflow-hidden p-3 sm:p-5">
-                <div className="flex items-center justify-between mb-4 border-b border-stone-100 pb-3">
+            {/* TAB 1: EMBEDDED NADI VIEWER (Identical to Generate Report Dashboard in Vedic Astrology) */}
+            {activeTab === 'studio' && (
+              <div className="bg-white rounded-3xl border border-stone-200/90 shadow-sm overflow-hidden p-4 sm:p-6 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-stone-100 pb-3.5">
                   <div>
-                    <h3 className="font-serif font-black text-base text-stone-900 flex items-center gap-1.5">
-                      <ScrollText className="w-4 h-4 text-amber-600" />
-                      <span>Interactive Nadi Astrology & Consultation Studio</span>
+                    <h3 className="font-serif font-black text-lg text-stone-900 flex items-center gap-2">
+                      <ScrollText className="w-5 h-5 text-amber-600" />
+                      <span>Interactive Nadi Q&A and Palm Leaf Studio</span>
                     </h3>
                     <p className="text-xs text-stone-500 mt-0.5">
-                      Same engine powering the Generate Report Dashboard in Vedic Astrology
+                      Ask questions across Marriage, Career, Wealth & Health or explore the full automated reading.
                     </p>
                   </div>
                   <button
                     onClick={handleOpenNadiDashboard}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold transition shadow-xs"
-                    title="Open standalone Nadi Viewer window"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 text-xs font-bold transition shadow-2xs shrink-0 cursor-pointer"
+                    title="Open standalone window version"
                   >
-                    <span>Open Standalone ↗</span>
+                    <span>Open Standalone Window ↗</span>
                   </button>
                 </div>
 
@@ -668,52 +700,39 @@ export default function NadiPage() {
               </div>
             )}
 
-            {/* Calculations Result */}
-            {activeTab !== 'interactive_viewer' && (nadiAnalysis ? (
-              <div className="bg-white rounded-3xl border border-stone-200/80 p-5 sm:p-6 shadow-sm space-y-5">
-                {/* Header Summary */}
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
-                  <div>
-                    <h3 className="text-base font-bold text-stone-900">
-                      Nadi Profile for {formData.name || 'User'}
-                    </h3>
-                    <p className="text-xs text-stone-500">
-                      Nakshatra: <strong>{nadiAnalysis.userNakshatra}</strong> &bull; Nadi: <strong className="text-amber-800">{nadiAnalysis.userNadi.name}</strong>
-                    </p>
-                  </div>
-                  <button
-                    onClick={handleOpenVedicEngine}
-                    className="text-xs font-bold text-amber-700 hover:text-amber-900 underline"
-                  >
-                    Open in Full Astro Studio &rarr;
-                  </button>
+            {/* TAB 2: BHRIGU NANDI NADI DIRECTIONAL ANALYSIS */}
+            {activeTab === 'bhrigu' && (
+              <div className="bg-white rounded-3xl border border-stone-200/90 p-5 sm:p-6 shadow-sm space-y-5">
+                <div className="border-b border-stone-100 pb-3">
+                  <h3 className="font-serif font-bold text-lg text-stone-900">Bhrigu Nandi Nadi Trinal Harmonics</h3>
+                  <p className="text-xs text-stone-500">Directional connections linking the Soul (Jupiter) and Profession (Saturn)</p>
                 </div>
 
-                {/* Tab 1: Bhrigu Nandi Nadi Combinations */}
-                {activeTab === 'bhrigu' && (
+                {nadiAnalysis ? (
                   <div className="space-y-4">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="p-3.5 bg-amber-50/80 border border-amber-200 rounded-2xl">
-                        <span className="text-[11px] font-bold text-amber-900 uppercase">Jeeva Karaka (The Self / Life)</span>
-                        <div className="text-base font-black text-amber-950 mt-1">Jupiter in {nadiAnalysis.jupiterSign}</div>
-                        <span className="text-xs text-amber-800 font-medium">Element: {nadiAnalysis.jupiterElement}</span>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                      <div className="p-4 bg-gradient-to-br from-amber-50 to-orange-50/50 border border-amber-200 rounded-2xl">
+                        <span className="text-[11px] font-bold text-amber-900 uppercase tracking-wider block">Jeeva Karaka (The Self / Vitality)</span>
+                        <div className="text-lg font-black text-amber-950 mt-1">Jupiter in {nadiAnalysis.jupiterSign}</div>
+                        <span className="text-xs text-amber-800 font-medium block mt-0.5">Triplicity: {nadiAnalysis.jupiterElement}</span>
                       </div>
-                      <div className="p-3.5 bg-indigo-50/80 border border-indigo-200 rounded-2xl">
-                        <span className="text-[11px] font-bold text-indigo-900 uppercase">Karma Karaka (Profession / Duty)</span>
-                        <div className="text-base font-black text-indigo-950 mt-1">Saturn in {nadiAnalysis.saturnSign}</div>
-                        <span className="text-xs text-indigo-800 font-medium">Element: {nadiAnalysis.saturnElement}</span>
+
+                      <div className="p-4 bg-gradient-to-br from-indigo-50 to-blue-50/50 border border-indigo-200 rounded-2xl">
+                        <span className="text-[11px] font-bold text-indigo-900 uppercase tracking-wider block">Karma Karaka (Profession / Duty)</span>
+                        <div className="text-lg font-black text-indigo-950 mt-1">Saturn in {nadiAnalysis.saturnSign}</div>
+                        <span className="text-xs text-indigo-800 font-medium block mt-0.5">Triplicity: {nadiAnalysis.saturnElement}</span>
                       </div>
                     </div>
 
                     <div className="space-y-3 pt-2">
-                      <h4 className="font-bold text-stone-900 text-sm">Key Nadi Planetary Alignments</h4>
-                      <div className="space-y-2.5">
+                      <h4 className="font-bold text-stone-900 text-sm">Active Nadi Yogas & Directional Influences</h4>
+                      <div className="space-y-3">
                         {nadiAnalysis.combinations.map((c, i) => (
-                          <div key={i} className={`p-3.5 rounded-2xl border ${c.active ? 'bg-emerald-50/60 border-emerald-300' : 'bg-stone-50 border-stone-200'}`}>
-                            <div className="flex items-center justify-between mb-1">
-                              <span className="font-bold text-xs sm:text-sm text-stone-900">{c.yoga}</span>
-                              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${c.active ? 'bg-emerald-200 text-emerald-900' : 'bg-stone-200 text-stone-700'}`}>
-                                {c.active ? 'Active Resonance' : 'Potential'}
+                          <div key={i} className={`p-4 rounded-2xl border transition-all ${c.status ? 'bg-emerald-50/60 border-emerald-300' : 'bg-stone-50 border-stone-200'}`}>
+                            <div className="flex items-center justify-between mb-1.5">
+                              <span className="font-bold text-sm text-stone-900">{c.title}</span>
+                              <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${c.status ? 'bg-emerald-200 text-emerald-950' : 'bg-stone-200 text-stone-700'}`}>
+                                {c.status ? 'Active Yoga' : 'Latent'}
                               </span>
                             </div>
                             <p className="text-xs text-stone-600 leading-relaxed">{c.desc}</p>
@@ -722,93 +741,158 @@ export default function NadiPage() {
                       </div>
                     </div>
                   </div>
+                ) : (
+                  <div className="p-8 text-center text-xs text-stone-500">
+                    Please submit your birth date in the form on the left to calculate Bhrigu Nandi harmonics.
+                  </div>
                 )}
+              </div>
+            )}
 
-                {/* Tab 2: Nadi Dosha Analysis */}
-                {activeTab === 'dosha' && (
+            {/* TAB 3: NADI DOSHA CLASSIFICATION */}
+            {activeTab === 'dosha' && (
+              <div className="bg-white rounded-3xl border border-stone-200/90 p-5 sm:p-6 shadow-sm space-y-5">
+                <div className="border-b border-stone-100 pb-3">
+                  <h3 className="font-serif font-bold text-lg text-stone-900">Nadi Dosha Classification & Analysis</h3>
+                  <p className="text-xs text-stone-500">Vata (Aadi), Pitta (Madhya) & Kapha (Antya) physiological balance in relationships</p>
+                </div>
+
+                {nadiAnalysis ? (
                   <div className="space-y-4">
-                    <div className="p-4 bg-gradient-to-r from-amber-50 via-orange-50 to-amber-50 border border-amber-200 rounded-2xl space-y-2">
+                    <div className="p-4 bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-300 rounded-2xl space-y-1.5">
                       <div className="flex items-center gap-2">
-                        <span className="text-xl">🕉️</span>
+                        <span className="text-2xl">🕉️</span>
                         <div>
-                          <h4 className="font-bold text-sm text-stone-900">Your Nadi: {nadiAnalysis.userNadi.name}</h4>
-                          <p className="text-xs text-stone-600">{nadiAnalysis.userNadi.description}</p>
+                          <h4 className="font-bold text-base text-stone-900">Your Nadi: {nadiAnalysis.userNadi.name}</h4>
+                          <p className="text-xs text-stone-600 mt-0.5">{nadiAnalysis.userNadi.description}</p>
                         </div>
                       </div>
                     </div>
 
-                    <div className="border border-stone-200 rounded-2xl p-4 space-y-3">
-                      <h4 className="font-bold text-stone-900 text-sm">Nadi Compatibility & Dosha Principle</h4>
-                      <p className="text-xs text-stone-600 leading-relaxed">
-                        In Vedic Matchmaking (Ashtakoot), 8 out of 36 Gunas are allotted to Nadi. Having the same Nadi (e.g. Madhya-Madhya) constitutes Nadi Dosha. In Nadi Shastra, this is neutralised if bride and groom have different Nakshatra padas or friendly Rashi lords.
-                      </p>
-                      <div className="grid grid-cols-3 gap-2 text-center text-xs pt-1">
-                        <div className={`p-2.5 rounded-xl border ${nadiAnalysis.userNadiKey === 'Aadi' ? 'bg-amber-100 border-amber-400 font-bold' : 'bg-stone-50 border-stone-200'}`}>
-                          Aadi (Vata)
-                        </div>
-                        <div className={`p-2.5 rounded-xl border ${nadiAnalysis.userNadiKey === 'Madhya' ? 'bg-amber-100 border-amber-400 font-bold' : 'bg-stone-50 border-stone-200'}`}>
-                          Madhya (Pitta)
-                        </div>
-                        <div className={`p-2.5 rounded-xl border ${nadiAnalysis.userNadiKey === 'Antya' ? 'bg-amber-100 border-amber-400 font-bold' : 'bg-stone-50 border-stone-200'}`}>
-                          Antya (Kapha)
-                        </div>
-                      </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      {Object.entries(NADI_DOSHA_INFO).map(([key, info]) => {
+                        const isMatch = nadiAnalysis.userNadiKey === key;
+                        return (
+                          <div key={key} className={`p-3.5 rounded-2xl border text-xs ${isMatch ? 'bg-amber-100/70 border-amber-400 ring-2 ring-amber-300/50' : 'bg-stone-50 border-stone-200'}`}>
+                            <div className="font-bold text-stone-900 flex items-center justify-between">
+                              <span>{key} Nadi</span>
+                              {isMatch && <span className="text-[10px] bg-amber-600 text-white px-1.5 py-0.2 rounded font-bold">You</span>}
+                            </div>
+                            <span className="text-[11px] text-amber-800 font-medium block mt-1">{info.ruler}</span>
+                            <p className="text-[10.5px] text-stone-600 mt-1 leading-snug">{info.description}</p>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div className="p-4 bg-stone-50 border border-stone-200 rounded-2xl text-xs text-stone-700 space-y-2">
+                      <h5 className="font-bold text-stone-900">Cancellation Exceptions of Nadi Dosha</h5>
+                      <ul className="list-disc list-inside space-y-1 text-stone-600 text-[11px] leading-relaxed">
+                        <li>Same Rashi but different Nakshatras between partners cancels the dosha.</li>
+                        <li>Same Nakshatra but different Rashis (bordering signs) neutralizes the affliction.</li>
+                        <li>Nakshatra lords being mutual friends (e.g., Jupiter and Sun) or identical lords.</li>
+                      </ul>
                     </div>
                   </div>
+                ) : (
+                  <div className="p-8 text-center text-xs text-stone-500">
+                    Please submit your birth date in the form on the left to evaluate your Nadi type.
+                  </div>
                 )}
+              </div>
+            )}
 
-                {/* Tab 3: Jeeva & Karma Karakas */}
-                {activeTab === 'karma' && (
-                  <div className="space-y-3">
-                    <p className="text-xs text-stone-600">
-                      Nadi astrology classifies the nine cosmic deities into distinct life indicators (Karakas):
+            {/* TAB 4: 9 KARAKAS */}
+            {activeTab === 'karakas' && (
+              <div className="bg-white rounded-3xl border border-stone-200/90 p-5 sm:p-6 shadow-sm space-y-5">
+                <div className="border-b border-stone-100 pb-3">
+                  <h3 className="font-serif font-bold text-lg text-stone-900">The 9 Cosmic Karakas of Nadi Shastra</h3>
+                  <p className="text-xs text-stone-500">How Maharishis define every aspect of human life through planetary rulers</p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  {NADI_PLANET_ROLES.map((k, i) => (
+                    <div key={i} className="p-3.5 bg-stone-50/70 hover:bg-stone-50 border border-stone-200 rounded-2xl transition space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-stone-900 text-sm flex items-center gap-1.5">
+                          <span>{k.icon}</span>
+                          <span>{k.planet}</span>
+                        </span>
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${k.badge}`}>
+                          {k.title}
+                        </span>
+                      </div>
+                      <p className="text-stone-600 text-[11px] leading-relaxed">{k.role}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* TAB 5: REMEDIES & KANDAMS */}
+            {activeTab === 'remedies' && (
+              <div className="bg-white rounded-3xl border border-stone-200/90 p-5 sm:p-6 shadow-sm space-y-5">
+                <div className="border-b border-stone-100 pb-3">
+                  <h3 className="font-serif font-bold text-lg text-stone-900">Palm Leaf Kandams & Karmic Remedies</h3>
+                  <p className="text-xs text-stone-500">Traditional remedies prescribed in the Shanthi & Diksha Kandams</p>
+                </div>
+
+                <div className="space-y-3.5 text-xs text-stone-700">
+                  <div className="p-4 bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 rounded-2xl space-y-2">
+                    <h4 className="font-bold text-amber-950 text-sm flex items-center gap-1.5">
+                      <Sparkles className="w-4 h-4 text-amber-600" />
+                      <span>Shanthi Kandam (Chapter of Karmic Neutralization)</span>
+                    </h4>
+                    <p className="leading-relaxed">
+                      Nadi palm leaves state that past-life debts (Sanchita Karma) manifest as present blockages. Specific temple visits (Parihara Sthalas) such as Vaitheeswaran Koil, Thirunallar (Shani), and Keezhaperumpallam (Ketu) pacify chronic obstacles.
                     </p>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-                      {NADI_PLANET_ROLES.map((r, i) => (
-                        <div key={i} className="p-3 bg-stone-50 border border-stone-200 rounded-xl space-y-1">
-                          <span className="font-bold text-stone-900">{r.planet}</span>
-                          <p className="text-stone-600 text-[11px] leading-snug">{r.role}</p>
-                        </div>
-                      ))}
-                    </div>
                   </div>
-                )}
 
-                {/* Tab 4: Sage Leaves & Remedies */}
-                {activeTab === 'leaf' && (
-                  <div className="space-y-4 text-xs text-stone-700">
-                    <div className="p-4 bg-amber-50/70 border border-amber-200 rounded-2xl space-y-2">
-                      <h4 className="font-bold text-amber-900 text-sm flex items-center gap-1.5">
-                        <Sparkles className="w-4 h-4 text-amber-600" />
-                        <span>Kandams (Chapters) in Palm Leaf Astrology</span>
-                      </h4>
-                      <p className="leading-relaxed">
-                        Authentic Palm leaf manuscripts (Olai Chuvadi) at Vaitheeswaran Koil are indexed by your thumb impression (left for females, right for males), divided into 14 Kandams covering family, profession, past life karma (Shanthi Kandam) and remedial sacred visits (Diksha Kandam).
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="p-3.5 bg-stone-50 border border-stone-200 rounded-2xl space-y-1.5">
+                      <span className="font-bold text-stone-900 flex items-center gap-1.5">
+                        <span>🕉️</span>
+                        <span>Maha Mrityunjaya Japa</span>
+                      </span>
+                      <p className="text-stone-600 text-[11px] leading-relaxed">
+                        Fortifies the Jeeva Karaka (Jupiter), grants longevity, and overcomes mysterious afflictions.
                       </p>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="p-3 bg-stone-50 border border-stone-200 rounded-xl space-y-1">
-                        <span className="font-bold text-stone-900">Mahamrityunjaya Japa</span>
-                        <p className="text-stone-600 text-[11px]">Pacifies bodily afflictions and strengthens life vitality (Jeeva Karaka).</p>
-                      </div>
-                      <div className="p-3 bg-stone-50 border border-stone-200 rounded-xl space-y-1">
-                        <span className="font-bold text-stone-900">Anna Danam (Food Donation)</span>
-                        <p className="text-stone-600 text-[11px]">Mitigates Saturn Karma obstacles and fosters financial breakthroughs.</p>
-                      </div>
+                    <div className="p-3.5 bg-stone-50 border border-stone-200 rounded-2xl space-y-1.5">
+                      <span className="font-bold text-stone-900 flex items-center gap-1.5">
+                        <span>🌾</span>
+                        <span>Anna Danam & Gau Seva</span>
+                      </span>
+                      <p className="text-stone-600 text-[11px] leading-relaxed">
+                        Feeding the hungry and caring for cows clears Saturn Karma debt and unlocks stalled earnings.
+                      </p>
+                    </div>
+
+                    <div className="p-3.5 bg-stone-50 border border-stone-200 rounded-2xl space-y-1.5">
+                      <span className="font-bold text-stone-900 flex items-center gap-1.5">
+                        <span>🪔</span>
+                        <span>Navagraha Shanti Homam</span>
+                      </span>
+                      <p className="text-stone-600 text-[11px] leading-relaxed">
+                        Restores harmony among conflicting planetary triplicities identified in your Nadi chart.
+                      </p>
+                    </div>
+
+                    <div className="p-3.5 bg-stone-50 border border-stone-200 rounded-2xl space-y-1.5">
+                      <span className="font-bold text-stone-900 flex items-center gap-1.5">
+                        <span>📿</span>
+                        <span>Guru Gayatri Mantra</span>
+                      </span>
+                      <p className="text-stone-600 text-[11px] leading-relaxed">
+                        Chanting 108 times daily sharpens intuition, invites divine grace, and stabilizes decision-making.
+                      </p>
                     </div>
                   </div>
-                )}
+                </div>
               </div>
-            ) : (
-              <div className="bg-white rounded-3xl border border-stone-200 p-8 text-center space-y-3">
-                <ScrollText className="w-12 h-12 text-amber-500 mx-auto animate-bounce" />
-                <h3 className="font-serif font-bold text-lg text-stone-900">Enter Your Birth Details to Calculate</h3>
-                <p className="text-xs text-stone-600 max-w-md mx-auto">
-                  Provide your birth date, time, and city on the left to reveal your Nadi Nakshatra, Bhrigu Nandi Nadi Trinal linkages, and past karma indicators.
-                </p>
-              </div>
-            ))}
+            )}
+
           </div>
         </div>
       </main>

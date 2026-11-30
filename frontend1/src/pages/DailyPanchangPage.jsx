@@ -799,12 +799,26 @@ const generateClientFallbackPanchang = (inputDate, coords) => {
                       अंश: <span className="font-semibold text-neutral-800">{panchang.yoga?.value_deg ? `${panchang.yoga.value_deg.toFixed(2)}°` : '—'}</span>
                     </div>
                   </div>
-                  {panchang.yoga?.end_time_short && (
-                    <div className="mt-2 pt-2 border-t border-amber-200/60 text-[11px] text-amber-900 font-semibold flex items-center justify-between">
-                      <span>समाप्ति:</span>
-                      <span className="bg-amber-100/90 text-amber-950 px-1.5 py-0.5 rounded font-bold">{panchang.yoga.end_time_short}</span>
+                  <div className="mt-3 pt-2.5 border-t border-amber-200/70 space-y-1 text-xs">
+                    {panchang.yoga?.start_time && (
+                      <div className="flex items-center justify-between bg-white/70 px-2 py-0.5 rounded-lg border border-amber-100">
+                        <span className="text-[11px] font-semibold text-emerald-800 flex items-center gap-1">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                          प्रारंभ:
+                        </span>
+                        <span className="font-bold text-stone-900 text-[11px]">{panchang.yoga.start_time}</span>
+                      </div>
+                    )}
+                    <div className="flex items-center justify-between bg-white/70 px-2 py-0.5 rounded-lg border border-amber-100">
+                      <span className="text-[11px] font-semibold text-rose-800 flex items-center gap-1">
+                        <span className="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+                        समाप्ति:
+                      </span>
+                      <span className="font-bold text-stone-900 text-[11px]">
+                        {panchang.yoga?.end_time || panchang.yoga?.end_time_short || '—'}
+                      </span>
                     </div>
-                  )}
+                  </div>
                 </div>
 
                 {/* 4. Karana */}
