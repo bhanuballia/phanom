@@ -191,133 +191,15 @@ const generateFallbackKundaliData = (body = {}) => {
 
 
 // Robust Fallback generator for Daily Panchang
+const { calculateAstronomicalPanchang } = require('../helpers/panchangCalculator');
+
 const generateFallbackDailyPanchang = (query = {}) => {
   const dateStr = query.date;
-  let targetDate = new Date();
-  if (dateStr) {
-    const parsed = new Date(dateStr);
-    if (!isNaN(parsed.getTime())) targetDate = parsed;
-  }
-  const d = targetDate.getDate();
-  const m = targetDate.getMonth() + 1;
-  const y = targetDate.getFullYear();
-
-  const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-  const dayName = weekdays[targetDate.getDay()];
-
-  const tithiIndex = (d - 1) % 30;
-  const paksha = tithiIndex < 15 ? 'Shukla' : 'Krishna';
-  const baseTithiNum = (tithiIndex % 15) + 1;
-  const tithiNameEn = paksha + ' Paksha - Tithi ' + baseTithiNum;
-
-  const nakIndex = (d + 3) % 27;
-  const nakNamesEn = [
-    'Ashwini', 'Bharani', 'Krittika', 'Rohini', 'Mrigashira', 'Ardra', 'Punarvasu', 'Pushya', 'Ashlesha',
-    'Magha', 'Purva Phalguni', 'Uttara Phalguni', 'Hasta', 'Chitra', 'Swati', 'Vishakha', 'Anuradha',
-    'Jyeshtha', 'Mula', 'Purva Ashadha', 'Uttara Ashadha', 'Shravana', 'Dhanishta', 'Shatabhisha',
-    'Purva Bhadrapada', 'Uttara Bhadrapada', 'Revati'
-  ];
-  const nakNameEn = nakNamesEn[nakIndex];
-
-  const yogaIndex = (d + 6) % 27;
-  const yogaNamesEn = [
-    'Vishkambha', 'Priti', 'Ayushman', 'Saubhagya', 'Shobhana', 'Atiganda', 'Sukarma', 'Dhriti', 'Shula',
-    'Ganda', 'Vriddhi', 'Dhruva', 'Vyaghata', 'Harshana', 'Vajra', 'Siddhi', 'Vyatipata', 'Variyana',
-    'Parigha', 'Shiva', 'Siddha', 'Sadhya', 'Shubha', 'Shukla', 'Brahma', 'Indra', 'Vaidhriti'
-  ];
-  const yogaNameEn = yogaNamesEn[yogaIndex];
-
-  const karanaIndex = ((d - 1) * 2) % 11;
-  const karanaNamesEn = [
-    'Bava', 'Balava', 'Kaulava', 'Taitila', 'Gara', 'Vanija', 'Vishti', 'Shakuni', 'Chatushpada', 'Naga', 'Kimstughna'
-  ];
-  const karanaNameEn = karanaNamesEn[karanaIndex];
-
-  const monthNamesEn = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-  const formattedDate = d + ' ' + monthNamesEn[m - 1] + ' ' + y;
-
-  return {
-    date: formattedDate,
-    day: dayName,
-    tithi: {
-      tithi_index: tithiIndex,
-      tithi_name: tithiNameEn,
-      tithi_fraction: 0.45,
-      start_time: '04:15 AM, ' + d + ' ' + monthNamesEn[m - 1].slice(0, 3),
-      end_time: '11:45 PM, ' + d + ' ' + monthNamesEn[m - 1].slice(0, 3),
-      end_time_short: '11:45 PM'
-    },
-    nakshatra: {
-      nakshatra_index: nakIndex,
-      nakshatra_name: nakNameEn,
-      pada: ((d % 4) + 1),
-      start_time: '06:20 AM, ' + d + ' ' + monthNamesEn[m - 1].slice(0, 3),
-      end_time: '04:30 AM, ' + (d + 1) + ' ' + monthNamesEn[m - 1].slice(0, 3),
-      end_time_short: '04:30 AM'
-    },
-    yoga: {
-      yoga_index: yogaIndex,
-      yoga_name: yogaNameEn,
-      value_deg: ((d * 13.33) % 360),
-      start_time: '05:10 AM, ' + d + ' ' + monthNamesEn[m - 1].slice(0, 3),
-      end_time: '02:15 AM, ' + (d + 1) + ' ' + monthNamesEn[m - 1].slice(0, 3),
-      end_time_short: '02:15 AM'
-    },
-    karana: {
-      karana_index: karanaIndex,
-      karana_name: karanaNameEn
-    },
-    muhurtas: {
-      abhijit: { start: '11:48 AM', end: '12:36 PM' },
-      abhijit_muhurta: { start: '11:48 AM', end: '12:36 PM' },
-      brahma_muhurta: { start: '04:55 AM', end: '05:45 AM' },
-      rahu_kaal: { start: '04:30 PM', end: '05:55 PM' },
-      rahu_kalam: { start: '04:30 PM', end: '05:55 PM' },
-      yamaganda: { start: '12:20 PM', end: '01:45 PM' },
-      gulikai_kalam: { start: '03:00 PM', end: '04:25 PM' },
-      dur_muhurta: ['08:45 AM - 09:32 AM', '11:15 PM - 12:05 AM'],
-      amrit_kalam: '07:15 AM - 08:45 AM',
-      vijay_muhurta: '02:15 PM - 03:05 PM',
-      godhuli_muhurta: '05:45 PM - 06:10 PM',
-      sayahna_sandhya: '05:50 PM - 07:05 PM'
-    },
-    vedic_time: {
-      ghati: 14.5,
-      pala: 28,
-      vipala: 42,
-      muhurta_index: 8,
-      total_ghati: 14.5
-    },
-    sun_rise: '06:38 AM',
-    sun_set: '05:52 PM',
-    is_adhik_maas: false,
-    choghadiya: {
-      day: [
-        { name: 'उद्वेग (Udveg)', type: 'Inauspicious', start: '06:38 AM', end: '08:02 AM' },
-        { name: 'चल (Char)', type: 'Neutral', start: '08:02 AM', end: '09:26 AM' },
-        { name: 'लाभ (Labh)', type: 'Auspicious', start: '09:26 AM', end: '10:50 AM' },
-        { name: 'अमृत (Amrit)', type: 'Auspicious', start: '10:50 AM', end: '12:15 PM' },
-        { name: 'काल (Kaal)', type: 'Inauspicious', start: '12:15 PM', end: '01:39 PM' },
-        { name: 'शुभ (Shubh)', type: 'Auspicious', start: '01:39 PM', end: '03:03 PM' },
-        { name: 'रोग (Rog)', type: 'Inauspicious', start: '03:03 PM', end: '04:27 PM' },
-        { name: 'उद्वेग (Udveg)', type: 'Inauspicious', start: '04:27 PM', end: '05:52 PM' }
-      ],
-      night: [
-        { name: 'शुभ (Shubh)', type: 'Auspicious', start: '05:52 PM', end: '07:27 PM' },
-        { name: 'अमृत (Amrit)', type: 'Auspicious', start: '07:27 PM', end: '09:02 PM' },
-        { name: 'चल (Char)', type: 'Neutral', start: '09:02 PM', end: '10:37 PM' },
-        { name: 'रोग (Rog)', type: 'Inauspicious', start: '10:37 PM', end: '12:12 AM' },
-        { name: 'काल (Kaal)', type: 'Inauspicious', start: '12:12 AM', end: '01:47 AM' },
-        { name: 'लाभ (Labh)', type: 'Auspicious', start: '01:47 AM', end: '03:22 AM' },
-        { name: 'उद्वेग (Udveg)', type: 'Inauspicious', start: '03:22 AM', end: '04:57 AM' },
-        { name: 'शुभ (Shubh)', type: 'Auspicious', start: '04:57 AM', end: '06:38 AM' }
-      ]
-    },
-    sankranti: { is_sankranti: false, sankranti_name: null },
-    monthly_sankranti: {
-      name: 'वृश्चिक संक्रांति',
-      rashi: 'वृश्चिक',
-      date: '16 नवंबर 2026',
+  const lat = parseFloat(query.lat) || 28.6139;
+  const lon = parseFloat(query.lon) || 77.2090;
+  const tz = query.tz !== undefined ? parseFloat(query.tz) : 5.5;
+  return calculateAstronomicalPanchang(dateStr || new Date(), lat, lon, tz);
+};
       exact_time: 'प्रातः 07:14 बजे'
     }
   };
