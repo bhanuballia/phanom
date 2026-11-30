@@ -83,21 +83,31 @@ const calculateHinduYears = (gregorianYear, gregorianMonthIndex) => {
   };
 };
 
-const getHinduMonthFromNakshatra = (nakshatraName) => {
-  if (!nakshatraName) return "Unknown";
-  const name = nakshatraName.toLowerCase();
-  if (name.includes("chitra") || name.includes("swati")) return "Chaitra";
-  if (name.includes("vishakha") || name.includes("anuradha")) return "Vaishakha";
-  if (name.includes("jyeshtha") || name.includes("mula")) return "Jyeshtha";
-  if (name.includes("ashadha")) return "Ashadha";
-  if (name.includes("shravana") || name.includes("dhanishta") || name.includes("shatabhisha")) return "Shravana";
-  if (name.includes("bhadrapada")) return "Bhadrapada";
-  if (name.includes("revati") || name.includes("ashwini") || name.includes("bharani")) return "Ashvina";
-  if (name.includes("krittika") || name.includes("rohini")) return "Kartika";
-  if (name.includes("mrigashira") || name.includes("ardra")) return "Margashirsha";
-  if (name.includes("punarvasu") || name.includes("pushya")) return "Pausha";
-  if (name.includes("ashlesha") || name.includes("magha")) return "Magha";
-  if (name.includes("phalguni") || name.includes("hasta")) return "Phalguna";
+const getHinduMonthFromNakshatra = (nakshatraName, monthIndex) => {
+  if (nakshatraName) {
+    const name = nakshatraName.toLowerCase();
+    if (name.includes("chitra") || name.includes("swati") || name.includes("चित्रा") || name.includes("स्वाति")) return "Chaitra";
+    if (name.includes("vishakha") || name.includes("anuradha") || name.includes("विशाखा") || name.includes("अनुराधा")) return "Vaishakha";
+    if (name.includes("jyeshtha") || name.includes("mula") || name.includes("ज्येष्ठा") || name.includes("मूल")) return "Jyeshtha";
+    if (name.includes("ashadha") || name.includes("आषाढ़") || name.includes("पूर्वाषाढ़ा") || name.includes("उत्तराषाढ़ा")) return "Ashadha";
+    if (name.includes("shravana") || name.includes("dhanishta") || name.includes("shatabhisha") || name.includes("श्रवण") || name.includes("धनिष्ठा") || name.includes("शतभिषा")) return "Shravana";
+    if (name.includes("bhadrapada") || name.includes("भाद्रपद") || name.includes("पूर्वाभाद्रपद") || name.includes("उत्तराभाद्रपद")) return "Bhadrapada";
+    if (name.includes("revati") || name.includes("ashwini") || name.includes("bharani") || name.includes("रेवती") || name.includes("अश्विनी") || name.includes("भरणी")) return "Ashvina";
+    if (name.includes("krittika") || name.includes("rohini") || name.includes("कृत्तिका") || name.includes("रोहिणी")) return "Kartika";
+    if (name.includes("mrigashira") || name.includes("ardra") || name.includes("मृगशिरा") || name.includes("आर्द्रा")) return "Margashirsha";
+    if (name.includes("punarvasu") || name.includes("pushya") || name.includes("पुनर्वसु") || name.includes("पुष्य")) return "Pausha";
+    if (name.includes("ashlesha") || name.includes("magha") || name.includes("अश्लेषा") || name.includes("मघा")) return "Magha";
+    if (name.includes("phalguni") || name.includes("hasta") || name.includes("फाल्गुनी") || name.includes("हस्त")) return "Phalguna";
+  }
+  
+  if (monthIndex !== undefined && monthIndex !== null) {
+    const defaultMonths = [
+      "Pausha / Magha", "Magha / Phalguna", "Phalguna / Chaitra", "Chaitra / Vaishakha",
+      "Vaishakha / Jyeshtha", "Jyeshtha / Ashadha", "Ashadha / Shravana", "Shravana / Bhadrapada",
+      "Bhadrapada / Ashvina", "Ashvina / Kartika", "Kartika / Margashirsha", "Margashirsha / Pausha"
+    ];
+    return defaultMonths[monthIndex % 12];
+  }
   return "Unknown";
 };
 
@@ -504,6 +514,18 @@ const MonthlyCalendar = () => {
     loadPanchang();
   }, [currentDate, location.lat, location.lon, location.tz]);
 
+  // Helper to extract day number reliably
+  const getDayNumber = (item) => {
+    if (!item) return undefined;
+    if (item.day_number !== undefined && item.day_number !== null) return Number(item.day_number);
+    if (item.day_num !== undefined && item.day_num !== null) return Number(item.day_num);
+    if (item.date) {
+      const parts = item.date.split('-');
+      if (parts.length === 3) return parseInt(parts[2], 10);
+    }
+    return undefined;
+  };
+
   // Hindu month and metadata calculations
   const monthInfo = useMemo(() => {
     if (!data || !data.data) return null;
@@ -511,20 +533,17 @@ const MonthlyCalendar = () => {
     const purnimaDay = data.data.find(d => d.tithi?.tithi_index === 14);
     const { vikramSamvat, shakaSamvat } = calculateHinduYears(currentDate.getFullYear(), currentDate.getMonth());
 
+    const amavasyaNum = getDayNumber(amavasyaDay);
+    const purnimaNum = getDayNumber(purnimaDay);
+
     let hinduMonth = "N/A";
     if (purnimaDay && purnimaDay.nakshatra) {
-      hinduMonth = getHinduMonthFromNakshatra(purnimaDay.nakshatra.nakshatra_name);
+      hinduMonth = getHinduMonthFromNakshatra(purnimaDay.nakshatra.nakshatra_name, currentDate.getMonth());
       if (purnimaDay.is_adhik_maas) {
         hinduMonth += " (Adhik)";
       }
     } else {
-      const gregorianMonth = currentDate.getMonth();
-      const fallbackMonths = [
-        "Pausha / Magha", "Magha / Phalguna", "Phalguna / Chaitra", "Chaitra / Vaishakha",
-        "Vaishakha / Jyeshtha", "Jyeshtha / Ashadha", "Ashadha / Shravana", "Shravana / Bhadrapada",
-        "Bhadrapada / Ashvina", "Ashvina / Kartika", "Kartika / Margashirsha", "Margashirsha / Pausha"
-      ];
-      hinduMonth = fallbackMonths[gregorianMonth];
+      hinduMonth = getHinduMonthFromNakshatra(null, currentDate.getMonth());
       if (data.data[0] && data.data[0].is_adhik_maas) {
         hinduMonth += " (Adhik)";
       }
@@ -534,8 +553,8 @@ const MonthlyCalendar = () => {
       vikramSamvat,
       shakaSamvat,
       hinduMonth,
-      amavasyaDate: amavasyaDay ? `${amavasyaDay.day_number} ${MONTHS[currentDate.getMonth()]}` : 'N/A',
-      purnimaDate: purnimaDay ? `${purnimaDay.day_number} ${MONTHS[currentDate.getMonth()]}` : 'N/A',
+      amavasyaDate: amavasyaNum ? `${amavasyaNum} ${MONTHS[currentDate.getMonth()]}` : 'N/A',
+      purnimaDate: purnimaNum ? `${purnimaNum} ${MONTHS[currentDate.getMonth()]}` : 'N/A',
       boundaries: data.boundaries
     };
   }, [data, currentDate]);
@@ -570,10 +589,11 @@ const MonthlyCalendar = () => {
   // Fetch Gochar Planetary Transits for the selected day in Side Inspector
   const fetchDayTransit = async (dayNumber) => {
     if (!data || !data.data) return;
-    const dateStr = `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}-${String(dayNumber).padStart(2, '0')}`;
-    const dayData = data.data.find(d => d.day_number === dayNumber);
+    const resolvedDayNum = Number(dayNumber) || 1;
+    const dateStr = `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}-${String(resolvedDayNum).padStart(2, '0')}`;
+    const dayData = data.data.find(d => getDayNumber(d) === resolvedDayNum);
 
-    setSelectedDayNumber(dayNumber);
+    setSelectedDayNumber(resolvedDayNum);
     setTransitLoading(true);
     setTransitError(null);
 
@@ -702,9 +722,9 @@ const MonthlyCalendar = () => {
   // Automatically fetch transit when calendar data is loaded or selectedDayNumber changes
   useEffect(() => {
     if (data && data.data && data.data.length > 0) {
-      const validDay = data.data.some(d => d.day_number === selectedDayNumber)
-        ? selectedDayNumber
-        : data.data[0].day_number;
+      const matchExists = data.data.some(d => getDayNumber(d) === selectedDayNumber);
+      const firstValidDay = getDayNumber(data.data[0]) || 1;
+      const validDay = matchExists ? selectedDayNumber : firstValidDay;
       fetchDayTransit(validDay);
     }
   }, [data, currentDate.getMonth()]);
@@ -751,7 +771,7 @@ const MonthlyCalendar = () => {
 
     // Days
     for (let day = 1; day <= daysInMonth; day++) {
-      const dayData = data.data.find(d => d.day_number === day);
+      const dayData = data.data.find(d => getDayNumber(d) === day);
       const isToday =
         year === new Date().getFullYear() &&
         month === new Date().getMonth() &&
@@ -878,13 +898,14 @@ const MonthlyCalendar = () => {
     return (
       <div className="space-y-2.5 max-h-[750px] overflow-y-auto pr-1">
         {data.data.map(d => {
-          const isSelected = selectedDayNumber === d.day_number;
-          const matchedFest = FESTIVALS.find(f => f.match(d.day_number, currentDate.getMonth(), currentDate.getFullYear(), d, baseMonth));
+          const itemDayNum = getDayNumber(d);
+          const isSelected = selectedDayNumber === itemDayNum;
+          const matchedFest = FESTIVALS.find(f => f.match(itemDayNum, currentDate.getMonth(), currentDate.getFullYear(), d, baseMonth));
 
           return (
             <div
-              key={d.day_number}
-              onClick={() => fetchDayTransit(d.day_number)}
+              key={itemDayNum || d.date}
+              onClick={() => fetchDayTransit(itemDayNum)}
               className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${isSelected
                 ? 'bg-amber-50/90 border-amber-600 shadow-sm ring-2 ring-amber-400'
                 : 'bg-white hover:bg-stone-50 border-stone-200/90'
@@ -895,7 +916,7 @@ const MonthlyCalendar = () => {
                   className={`w-12 h-12 rounded-xl flex flex-col items-center justify-center font-serif font-bold text-lg shrink-0 ${isSelected ? 'bg-amber-800 text-white' : 'bg-stone-100 text-stone-900 border border-stone-200'
                     }`}
                 >
-                  <span>{d.day_number}</span>
+                  <span>{itemDayNum}</span>
                   <span className="text-[9px] uppercase font-sans font-medium text-stone-400">
                     {d.day ? d.day.slice(0, 3) : ''}
                   </span>
@@ -1133,7 +1154,7 @@ const MonthlyCalendar = () => {
           <div className="bg-amber-500/10 border border-amber-300 rounded-xl px-3 py-1.5 text-xs text-amber-900 flex items-center gap-2 shadow-2xs">
             <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse shrink-0" />
             <span>
-              <strong>Upcoming Adhik Maas:</strong> {getHinduMonthFromNakshatra(nextAdhik.nakshatra_name)} ({nextAdhik.date})
+              <strong>Upcoming Adhik Maas:</strong> {getHinduMonthFromNakshatra(nextAdhik.nakshatra_name || nextAdhik.adhik_month_name || nextAdhik.month_name)} {nextAdhik.date ? `(${nextAdhik.date})` : ''}
             </span>
           </div>
         )}

@@ -206,6 +206,9 @@ const generateFallbackDailyPanchang = (query = {}) => {
 const generateFallbackMonthlyCalendar = (query = {}) => {
   const year = parseInt(query.year) || new Date().getFullYear();
   const month = parseInt(query.month) || (new Date().getMonth() + 1);
+  const lat = parseFloat(query.lat) || 28.6139;
+  const lon = parseFloat(query.lon) || 77.2090;
+  const tz = query.tz !== undefined ? parseFloat(query.tz) : 5.5;
   const numDays = new Date(year, month, 0).getDate();
   const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -215,44 +218,72 @@ const generateFallbackMonthlyCalendar = (query = {}) => {
   const data = [];
   for (let d = 1; d <= numDays; d++) {
     const dt = new Date(year, month - 1, d);
-    const tithiIndex = (d - 1) % 30;
-    const paksha = tithiIndex < 15 ? 'Shukla' : 'Krishna';
+    const dateStr = `${year}-${String(month).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+
+    let dailyAstro = null;
+    try {
+      dailyAstro = calculateAstronomicalPanchang(dateStr, lat, lon, tz);
+    } catch (e) {
+      // ignore
+    }
+
+    const tithiIndex = dailyAstro?.tithi?.index !== undefined ? dailyAstro.tithi.index : ((d - 1) % 30);
+    const paksha = dailyAstro?.paksha || (tithiIndex < 15 ? 'Shukla' : 'Krishna');
     const baseTithi = (tithiIndex % 15) + 1;
-    const nakIndex = (d + 3) % 27;
+    const nakIndex = dailyAstro?.nakshatra?.index !== undefined ? dailyAstro.nakshatra.index : ((d + 3) % 27);
 
     let festivals = [];
-    if (baseTithi === 11) festivals.push({ name: 'एकादशी व्रत', type: 'Fast' });
+    let ekadashiType = null;
+    if (baseTithi === 11) {
+      ekadashiType = paksha;
+      festivals.push({ name: `${paksha} एकादशी व्रत`, type: 'Fast' });
+    }
     if (baseTithi === 13) festivals.push({ name: 'प्रदोष व्रत', type: 'Fast' });
     if (tithiIndex === 14) festivals.push({ name: 'पूर्णिमा व्रत', type: 'Festival' });
     if (tithiIndex === 29) festivals.push({ name: 'अमावस्या', type: 'Festival' });
 
     data.push({
-      date: `${year}-${String(month).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
+      date: dateStr,
       day: weekdays[dt.getDay()],
       day_num: d,
+      day_number: d,
+      sun_rise: dailyAstro?.sunrise || '06:38 AM',
+      sun_set: dailyAstro?.sunset || '05:52 PM',
       tithi: {
         tithi_index: tithiIndex,
-        tithi_name: `${paksha} Paksha - Tithi ${baseTithi}`,
-        name_hindi: tithisHindi[tithiIndex % 15],
-        start_time: '04:15 AM',
-        end_time: '11:45 PM'
+        tithi_name: dailyAstro?.tithi?.name || `${paksha} Paksha - Tithi ${baseTithi}`,
+        name_hindi: dailyAstro?.tithi?.hindi || tithisHindi[tithiIndex % 15],
+        start_time: dailyAstro?.tithi?.start || '04:15 AM',
+        end_time: dailyAstro?.tithi?.end || '11:45 PM'
       },
       nakshatra: {
         nakshatra_index: nakIndex,
-        nakshatra_name: nakshatrasHindi[nakIndex],
-        pada: ((d % 4) + 1)
+        nakshatra_name: dailyAstro?.nakshatra?.name || nakshatrasHindi[nakIndex % 27],
+        pada: dailyAstro?.nakshatra?.pada || ((d % 4) + 1)
       },
+      nakshatra_start: dailyAstro?.nakshatra?.start || '06:20 AM',
+      nakshatra_end: dailyAstro?.nakshatra?.end || '04:30 AM',
       yoga: {
         yoga_index: (d + 6) % 27,
-        yoga_name: 'Saubhagya'
+        yoga_name: dailyAstro?.yoga?.name || 'Saubhagya'
       },
       karana: {
         karana_index: ((d - 1) * 2) % 11,
-        karana_name: 'Bava'
+        karana_name: dailyAstro?.karana?.name || 'Bava'
       },
-      sun_rise: '06:35 AM',
-      sun_set: '05:30 PM',
-      festivals: festivals
+      muhurtas: {
+        abhijit: {
+          start: dailyAstro?.muhurtas?.abhijit?.start || '11:48 AM',
+          end: dailyAstro?.muhurtas?.abhijit?.end || '12:36 PM'
+        },
+        rahu_kalam: {
+          start: dailyAstro?.muhurtas?.rahu_kaal?.start || '04:30 PM',
+          end: dailyAstro?.muhurtas?.rahu_kaal?.end || '05:55 PM'
+        }
+      },
+      festivals,
+      ekadashi_vrat_type: ekadashiType,
+      is_adhik_maas: false
     });
   }
 
