@@ -45,11 +45,22 @@ const NADI_POPUP_SLOGANS = [
   "अगस्त्य नाड़ी के अनुसार विदेश यात्रा, आकस्मिक धन लाभ और ऋण मुक्ति के क्या अचूक परिहार (Remedies) हैं?"
 ];
 
-// Verified default astrologers
+// Helper to strip "Astrologer" / "Astrologer " prefix from name
+const cleanAstrologerName = (rawName = '') => {
+  return rawName.replace(/^Astrologer\s+/i, '').trim() || rawName;
+};
+
+// Verified default astrologers with exact matching avatar images
 const DEFAULT_NADI_ASTROLOGERS = [
-  { _id: 'astro-7', name: 'Astrologer Ravi Jhangra', specialization: ['Nadi Astrology', 'Bhrigu Nandi Nadi', 'Karma Analysis'], pricing: 9, isAvailable: true, image: '/images/astrologers/ravi-jhangra.jpg', rating: 4.9, exp: '14+ yrs' },
-  { _id: 'astro-1', name: 'Hony Singh K...', specialization: ['Nadi Shastra', 'Palm Leaf Prediction', 'Remedies'], pricing: 16, isAvailable: true, image: '/images/astrologers/hony-singh.jpg', rating: 4.95, exp: '18+ yrs' },
-  { _id: 'astro-4', name: 'Monika Tyagi', specialization: ['Nadi Dosha Nivaran', 'Past Life Karma', 'Relationships'], pricing: 14, isAvailable: true, image: '/images/astrologers/monika-tyagi.jpg', rating: 4.88, exp: '12+ yrs' }
+  { _id: 'astro-7', name: 'Ravi Jhangra', specialization: ['Nadi Astrology', 'Bhrigu Nandi Nadi', 'Karma Analysis'], pricing: 9, isAvailable: true, image: '/images/astrologers/ravi-jhangra.jpg', rating: 4.9, exp: '14+ yrs' },
+  { _id: 'astro-1', name: 'Hony Singh', specialization: ['Nadi Shastra', 'Palm Leaf Prediction', 'Remedies'], pricing: 16, isAvailable: true, image: '/images/astrologers/hony-singh.jpg', rating: 4.95, exp: '18+ yrs' },
+  { _id: 'astro-4', name: 'Monika Tyagi', specialization: ['Nadi Dosha Nivaran', 'Past Life Karma', 'Relationships'], pricing: 14, isAvailable: true, image: '/images/astrologers/monika-tyagi.jpg', rating: 4.88, exp: '12+ yrs' },
+  { _id: 'astro-2', name: 'Kamal', specialization: ['Vedic Astrology', 'Nadi Shastra'], pricing: 9, isAvailable: true, image: '/images/astrologers/kamal.jpg', rating: 4.85, exp: '10+ yrs' },
+  { _id: 'astro-3', name: 'Krishana', specialization: ['Kundali', 'Nadi Astrology'], pricing: 9, isAvailable: true, image: '/images/astrologers/krishana.jpg', rating: 4.9, exp: '11+ yrs' },
+  { _id: 'astro-5', name: 'Poonam', specialization: ['Vedic', 'Prashna', 'Nadi Analysis'], pricing: 9, isAvailable: true, image: '/images/astrologers/poonam.jpg', rating: 4.87, exp: '9+ yrs' },
+  { _id: 'astro-6', name: 'PreetPal', specialization: ['Nadi Shastra', 'Palmistry'], pricing: 9, isAvailable: true, image: '/images/astrologers/preetpal.jpg', rating: 4.82, exp: '10+ yrs' },
+  { _id: 'astro-8', name: 'Ritu Saini', specialization: ['Tarot', 'Nadi Prediction'], pricing: 12, isAvailable: true, image: '/images/astrologers/ritu-saini.jpg', rating: 4.92, exp: '13+ yrs' },
+  { _id: 'astro-9', name: 'Sarika', specialization: ['Vedic Astrology', 'Nadi Shastra'], pricing: 9, isAvailable: true, image: '/images/astrologers/sarika.jpg', rating: 4.89, exp: '12+ yrs' }
 ];
 
 // Planetary Karakas in Bhrigu Nandi Nadi
@@ -113,6 +124,7 @@ export default function NadiPage() {
 
   // Astrologer index rotating every 5s
   const [astroIndex, setAstroIndex] = useState(0);
+  const [liveAstrologers, setLiveAstrologers] = useState(DEFAULT_NADI_ASTROLOGERS);
 
   // Auto-fill logged-in user details
   useEffect(() => {
@@ -175,13 +187,49 @@ export default function NadiPage() {
     }
   }, [user]);
 
+  // Fetch and sync backend live astrologers with verified photo avatars
+  useEffect(() => {
+    let isMounted = true;
+    const fetchAstros = async () => {
+      try {
+        const res = await authAPI.getAstrologers();
+        const apiAstros = res.data?.astrologers || [];
+        if (isMounted && apiAstros.length > 0) {
+          const merged = DEFAULT_NADI_ASTROLOGERS.map((def) => {
+            const found = apiAstros.find(
+              (a) =>
+                a.name &&
+                cleanAstrologerName(a.name).toLowerCase().includes(cleanAstrologerName(def.name).replace(/\.+$/, '').toLowerCase())
+            );
+            return found
+              ? {
+                  ...found,
+                  name: cleanAstrologerName(found.name || def.name),
+                  image: def.image,
+                  pricing: found.pricing || def.pricing,
+                  rating: found.rating || def.rating,
+                  exp: def.exp
+                }
+              : def;
+          });
+          setLiveAstrologers(merged);
+        }
+      } catch {
+        // keep verified default list
+      }
+    };
+    fetchAstros();
+    return () => { isMounted = false; };
+  }, []);
+
   // Rotate astrologer every 5 seconds
   useEffect(() => {
+    const listLen = liveAstrologers.length || DEFAULT_NADI_ASTROLOGERS.length;
     const timer = setInterval(() => {
-      setAstroIndex(prev => (prev + 1) % DEFAULT_NADI_ASTROLOGERS.length);
+      setAstroIndex(prev => (prev + 1) % listLen);
     }, 5000);
     return () => clearInterval(timer);
-  }, []);
+  }, [liveAstrologers.length]);
 
   // Compute Nadi Nakshatra & Trinal connections
   const nadiAnalysis = useMemo(() => {
@@ -351,36 +399,38 @@ export default function NadiPage() {
     }
   };
 
-  const currentAstro = DEFAULT_NADI_ASTROLOGERS[astroIndex];
+  const currentAstro = liveAstrologers[astroIndex % liveAstrologers.length] || DEFAULT_NADI_ASTROLOGERS[0];
+  const astroImgSrc = currentAstro.image?.startsWith('/') ? currentAstro.image : buildAssetUrl(currentAstro.image || currentAstro.profilePicture || '/images/astrologers/ravi-jhangra.jpg');
+  const fallbackAstroImg = currentAstro.image?.startsWith('/') ? currentAstro.image : '/images/astrologers/ravi-jhangra.jpg';
 
   return (
     <div className="min-h-screen bg-[#faf8f5] text-stone-900 flex flex-col font-sans">
       <Navigation />
 
-      {/* Hero Header with Gold/Bronze Gradient & First Talk Free Badge */}
-      <section className="bg-gradient-to-b from-[#1b120c] via-[#26170e] to-[#160d07] text-white py-10 px-4 sm:px-6 relative overflow-hidden border-b border-amber-900/40">
+      {/* Hero Header with Gold/Bronze Gradient & First Talk Free Badge - Compact Height */}
+      <section className="bg-gradient-to-b from-[#1b120c] via-[#26170e] to-[#160d07] text-white py-6 px-4 sm:px-6 relative overflow-hidden border-b border-amber-900/40">
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-amber-500/20 via-orange-950/20 to-transparent pointer-events-none" />
-        
-        {/* Decorative Watermark / Background Icon */}
-        <ScrollText className="w-96 h-96 absolute -right-20 -bottom-24 text-amber-500/5 pointer-events-none rotate-12" />
 
-        <div className="max-w-7xl mx-auto relative z-10 space-y-3">
+        {/* Decorative Watermark / Background Icon */}
+        <ScrollText className="w-80 h-80 absolute -right-16 -bottom-20 text-amber-500/5 pointer-events-none rotate-12" />
+
+        <div className="max-w-7xl mx-auto relative z-10 space-y-2">
           <div className="flex items-center gap-2 text-xs text-amber-200/80">
             <Link to="/" className="hover:text-amber-300 transition">Home</Link>
             <ChevronRight className="w-3.5 h-3.5 text-stone-500" />
             <span className="text-amber-400 font-semibold">Nadi Astrology (नाड़ी ज्योतिष व ताड़पत्र शास्त्र)</span>
           </div>
 
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-            <div className="max-w-3xl space-y-2">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gradient-to-r from-amber-500/20 to-orange-500/20 text-amber-300 border border-amber-400/40 text-xs font-bold uppercase tracking-wider">
-                <ScrollText className="w-3.5 h-3.5 text-amber-300" />
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="max-w-3xl space-y-1.5">
+              <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-amber-500/20 to-orange-500/20 text-amber-300 border border-amber-400/40 text-[11px] font-bold uppercase tracking-wider">
+                <ScrollText className="w-3 h-3 text-amber-300" />
                 <span>Bhrigu Nandi Nadi &bull; Agastya Palm Leaf Wisdom &bull; Karaka Synthesis</span>
               </div>
-              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-serif font-black tracking-tight text-white leading-tight">
+              <h1 className="text-2xl sm:text-3xl lg:text-4xl font-serif font-black tracking-tight text-white leading-tight">
                 नाड़ी ज्योतिष (Nadi Astrology & Karma Studio)
               </h1>
-              <p className="text-amber-100/80 text-sm sm:text-base leading-relaxed">
+              <p className="text-amber-100/80 text-xs sm:text-sm leading-relaxed max-w-2xl">
                 Unlock ancient Palm Leaf secrets, Jeeva-Karma alignments, Nadi Dosha rectification, and ask questions across 9 spheres of life using the authentic Maharishi Bhrigu tradition.
               </p>
             </div>
@@ -390,35 +440,26 @@ export default function NadiPage() {
               <Link
                 to="/astrologers"
                 title="First Talk Free with Verified Nadi Master"
-                className="group relative inline-flex items-center gap-3 px-5 py-3 rounded-2xl bg-gradient-to-r from-amber-400 via-orange-500 to-amber-500 text-slate-950 font-extrabold shadow-xl shadow-amber-500/20 hover:shadow-amber-500/40 border border-yellow-200/90 hover:scale-105 active:scale-95 transition-all duration-300 cursor-pointer overflow-hidden"
+                className="group relative inline-flex items-center gap-2.5 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-amber-400 via-orange-500 to-amber-500 text-slate-950 font-extrabold shadow-xl shadow-amber-500/20 hover:shadow-amber-500/40 border border-yellow-200/90 hover:scale-105 active:scale-95 transition-all duration-300 cursor-pointer overflow-hidden"
               >
-                <div className="w-10 h-10 rounded-full bg-white text-amber-900 flex items-center justify-center shadow-md group-hover:rotate-12 transition-transform shrink-0">
-                  <PhoneCall className="w-5 h-5 text-orange-600 animate-pulse" />
+                <div className="w-9 h-9 rounded-full bg-white text-amber-900 flex items-center justify-center shadow-md group-hover:rotate-12 transition-transform shrink-0">
+                  <PhoneCall className="w-4 h-4 text-orange-600 animate-pulse" />
                 </div>
                 <div className="flex flex-col text-left leading-tight">
                   <div className="flex items-center gap-1.5">
-                    <span className="text-sm sm:text-base font-black uppercase tracking-wide text-slate-950">
+                    <span className="text-xs sm:text-[15px] font-black uppercase tracking-wide text-slate-950">
                       First Talk Free
                     </span>
                     <span className="text-[10px] bg-red-600 text-white font-black px-1.5 py-0.2 rounded-full uppercase tracking-wider animate-bounce shadow-xs">
                       FREE
                     </span>
                   </div>
-                  <span className="text-[11px] font-bold text-amber-950 flex items-center gap-1 mt-0.5">
+                  <span className="text-[12px] font-bold text-amber-950 flex items-center gap-1 mt-0.5">
                     <span>Talk to Nadi Astrologer</span>
                     <ArrowUpRight className="w-3 h-3 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform shrink-0" />
                   </span>
                 </div>
               </Link>
-
-              <button
-                onClick={handleOpenNadiDashboard}
-                className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl bg-white/10 hover:bg-white/20 text-white border border-amber-300/30 font-bold text-xs shadow-md transition active:scale-95 backdrop-blur-md"
-                title="Open Standalone Nadi Dashboard Window"
-              >
-                <ExternalLink className="w-4 h-4 text-amber-300" />
-                <span>Standalone Window ↗</span>
-              </button>
             </div>
           </div>
         </div>
@@ -430,17 +471,17 @@ export default function NadiPage() {
 
           {/* Left Column (5 Cols): Form & Live Consultation */}
           <div className="lg:col-span-5 space-y-6">
-            
+
             {/* Enter Birth Details Card */}
-            <div className="bg-white rounded-3xl border border-stone-200/90 p-5 sm:p-6 shadow-sm space-y-5">
-              <div className="flex items-center justify-between border-b border-stone-100 pb-3">
+            <div className="bg-white rounded-3xl border border-stone-600 p-5 sm:p-6 shadow-sm space-y-5">
+              <div className="flex items-center justify-between border-b border-stone-600 pb-3">
                 <div>
-                  <h2 className="font-serif font-black text-lg text-stone-900 flex items-center gap-2">
+                  <h2 className="font-serif font-black text-[18px] text-stone-900 flex items-center gap-2">
                     <Compass className="w-5 h-5 text-amber-600" />
                     <span>Enter Birth Details</span>
                   </h2>
                   {user && (
-                    <p className="text-[11px] text-emerald-700 font-semibold flex items-center gap-1 mt-0.5">
+                    <p className="text-[14px] text-emerald-700 font-semibold flex items-center gap-1 mt-0.5">
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                       <span>Auto-filled from profile ({user.name || user.email})</span>
                     </p>
@@ -451,50 +492,50 @@ export default function NadiPage() {
                 </span>
               </div>
 
-              <form onSubmit={handleCalculateForm} className="space-y-4 text-xs sm:text-sm">
+              <form onSubmit={handleCalculateForm} className="space-y-4 text-xs sm:text-[16px]">
                 <div>
-                  <label className="block font-semibold text-stone-700 mb-1">Full Name</label>
+                  <label className="block font-semibold text-stone-900 mb-1">Full Name</label>
                   <input
                     type="text"
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                     placeholder="e.g. Ramesh Patel"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-amber-500 bg-stone-50/50"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-stone-600 focus:outline-none focus:ring-2 focus:ring-amber-500 bg-stone-50/50"
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block font-semibold text-stone-700 mb-1">Date of Birth *</label>
+                    <label className="block font-semibold text-stone-900 mb-1">Date of Birth *</label>
                     <input
                       type="date"
                       required
                       value={formData.dateOfBirth}
                       onChange={(e) => setFormData({ ...formData, dateOfBirth: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-amber-500 bg-stone-50/50"
+                      className="w-full px-3 py-2 rounded-xl border border-stone-600 focus:outline-none focus:ring-2 focus:ring-amber-500 bg-stone-50/50"
                     />
                   </div>
 
                   <div>
-                    <label className="block font-semibold text-stone-700 mb-1">Time of Birth *</label>
+                    <label className="block font-semibold text-stone-900 mb-1">Time of Birth *</label>
                     <input
                       type="time"
                       required
                       step="1"
                       value={formData.timeOfBirth}
                       onChange={(e) => setFormData({ ...formData, timeOfBirth: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-amber-500 bg-stone-50/50"
+                      className="w-full px-3 py-2 rounded-xl border border-stone-600 focus:outline-none focus:ring-2 focus:ring-amber-500 bg-stone-50/50"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block font-semibold text-stone-700 mb-1">Gender</label>
+                    <label className="block font-semibold text-stone-900 mb-1">Gender</label>
                     <select
                       value={formData.gender}
                       onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-amber-500 bg-stone-50/50"
+                      className="w-full px-3 py-2 rounded-xl border border-stone-600 focus:outline-none focus:ring-2 focus:ring-amber-500 bg-stone-50/50"
                     >
                       <option value="Male">Male (पुरुष)</option>
                       <option value="Female">Female (स्त्री)</option>
@@ -502,7 +543,7 @@ export default function NadiPage() {
                   </div>
 
                   <div>
-                    <label className="block font-semibold text-stone-700 mb-1">Birth City / Location</label>
+                    <label className="block font-semibold text-stone-900 mb-1">Birth City / Location</label>
                     <PlaceAutocomplete
                       initialValue={formData.placeOfBirth}
                       onSelect={(place) => {
@@ -539,14 +580,7 @@ export default function NadiPage() {
                     )}
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={handleOpenNadiDashboard}
-                    className="w-full py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300/80 font-bold text-xs transition flex items-center justify-center gap-2"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5 text-amber-700" />
-                    <span>Launch Generate Report Dashboard Window</span>
-                  </button>
+
                 </div>
               </form>
             </div>
@@ -554,42 +588,48 @@ export default function NadiPage() {
             {/* Rotating Astrologer Flex Banner (5-second rotation) */}
             <div className="bg-gradient-to-br from-amber-50 via-orange-50/40 to-yellow-50 border border-amber-300 rounded-3xl p-5 shadow-sm relative overflow-hidden">
               <div className="flex items-center justify-between mb-3.5">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-amber-950 bg-amber-200/90 px-3 py-1 rounded-full flex items-center gap-1.5 shadow-2xs">
+                <span className="text-[16px] font-bold uppercase tracking-wider text-amber-950 bg-amber-200/90 px-3 py-1 rounded-full flex items-center gap-1.5 shadow-2xs">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                   Live Nadi Shastra Consultation
                 </span>
-                <span className="text-xs text-amber-900 font-extrabold">₹{currentAstro.pricing}/min</span>
+                <span className="text-[16px] text-amber-900 font-extrabold">₹{currentAstro.pricing}/min</span>
               </div>
 
               <div className="flex items-center gap-4">
                 <div className="relative shrink-0">
                   <img
-                    src={buildAssetUrl(currentAstro.image)}
+                    key={currentAstro._id || currentAstro.name}
+                    src={astroImgSrc}
                     alt={currentAstro.name}
-                    className="w-16 h-16 rounded-2xl object-cover border-2 border-amber-400 shadow-md"
-                    onError={(e) => { e.currentTarget.src = '/images/astrologers/ravi-jhangra.jpg'; }}
+                    className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover border-2 border-amber-300 shadow-sm"
+                    onError={(e) => {
+                      e.currentTarget.onerror = null;
+                      e.currentTarget.src = fallbackAstroImg;
+                    }}
                   />
-                  <span className="absolute -bottom-1 -right-1 bg-emerald-500 text-white text-[9px] font-black px-1.5 py-0.2 rounded-full border border-white">
+                  <span className="absolute -bottom-1 -right-1 bg-emerald-500 text-white text-[11px] font-black px-1.5 py-0.2 rounded-full border border-white">
                     LIVE
                   </span>
                 </div>
 
                 <div className="min-w-0 flex-1">
                   <h4 className="font-serif font-bold text-stone-900 text-base truncate">{currentAstro.name}</h4>
-                  <p className="text-xs text-stone-600 truncate mt-0.5">{currentAstro.specialization.join(', ')}</p>
-                  <div className="flex items-center gap-2 text-[11px] text-amber-800 font-semibold mt-1">
-                    <span className="flex items-center gap-0.5 text-amber-600">★ {currentAstro.rating}</span>
+                  <p className="text-xs sm:text-sm text-stone-700 truncate mt-0.5">
+                    {Array.isArray(currentAstro.specialization) ? currentAstro.specialization.join(', ') : currentAstro.specialization}
+                  </p>
+                  <div className="flex items-center gap-2 text-xs text-amber-800 font-semibold mt-1">
+                    <span className="flex items-center gap-0.5 text-amber-600">★ {currentAstro.rating || 4.9}</span>
                     <span>&bull;</span>
-                    <span>{currentAstro.exp} Experience</span>
+                    <span>{currentAstro.exp || '12+ yrs'} Experience</span>
                   </div>
                 </div>
               </div>
 
               <div className="mt-4 pt-3.5 border-t border-amber-200/80 flex items-center justify-between">
-                <span className="text-xs text-stone-600 font-medium">Connect instantly via call or chat</span>
+                <span className="text-[16px] text-stone-900 font-medium">Connect instantly via call or chat</span>
                 <Link
                   to="/booking"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-stone-950 font-bold text-xs shadow-xs transition hover:scale-105 active:scale-95"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-stone-950 font-bold text-[18px] shadow-xs transition hover:scale-105 active:scale-95"
                 >
                   <PhoneCall className="w-3.5 h-3.5" />
                   <span>Call Astrologer</span>
@@ -598,8 +638,8 @@ export default function NadiPage() {
             </div>
 
             {/* Core Nadi Principles Card */}
-            <div className="bg-white rounded-3xl border border-stone-200/90 p-5 space-y-3.5 text-xs text-stone-700">
-              <h3 className="font-serif font-black text-stone-900 text-sm flex items-center gap-2">
+            <div className="bg-white rounded-3xl border border-stone-200/90 p-5 space-y-3.5 text-[16px] text-stone-900">
+              <h3 className="font-serif font-black text-stone-900 text-[16px] flex items-center gap-2">
                 <BookOpen className="w-4 h-4 text-amber-600" />
                 <span>Foundations of Maharishi Nadi Shastra</span>
               </h3>
@@ -624,7 +664,7 @@ export default function NadiPage() {
           <div className="lg:col-span-7 space-y-6">
 
             {/* Tab Navigation Controls */}
-            <div className="bg-stone-200/70 p-1.5 rounded-2xl flex flex-wrap items-center gap-1 text-xs font-bold text-stone-700 shadow-inner">
+            <div className="bg-lime-300 p-1.5 rounded-2xl flex flex-wrap items-center gap-1 text-[16px] font-bold text-stone-900 shadow-inner">
               <button
                 onClick={() => setActiveTab('studio')}
                 className={`flex-1 py-2.5 px-3 rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer ${activeTab === 'studio' ? 'bg-amber-600 text-white shadow-sm' : 'hover:text-stone-950 hover:bg-stone-100/60'}`}
@@ -663,21 +703,10 @@ export default function NadiPage() {
               <div className="bg-white rounded-3xl border border-stone-200/90 shadow-sm overflow-hidden p-4 sm:p-6 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-stone-100 pb-3.5">
                   <div>
-                    <h3 className="font-serif font-black text-lg text-stone-900 flex items-center gap-2">
-                      <ScrollText className="w-5 h-5 text-amber-600" />
-                      <span>Interactive Nadi Q&A and Palm Leaf Studio</span>
-                    </h3>
-                    <p className="text-xs text-stone-500 mt-0.5">
-                      Ask questions across Marriage, Career, Wealth & Health or explore the full automated reading.
-                    </p>
+
+
                   </div>
-                  <button
-                    onClick={handleOpenNadiDashboard}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 text-xs font-bold transition shadow-2xs shrink-0 cursor-pointer"
-                    title="Open standalone window version"
-                  >
-                    <span>Open Standalone Window ↗</span>
-                  </button>
+
                 </div>
 
                 <div className="rounded-2xl overflow-hidden border border-stone-200">
