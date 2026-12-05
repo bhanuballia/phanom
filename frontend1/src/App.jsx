@@ -56,6 +56,42 @@ import VastuAnalyzer from './pages/VastuAnalyzer';
 import KPCalculator from './pages/KPCalculator';
 import NadiPage from './pages/NadiPage';
 import AskPrasanaPage from './pages/AskPrasanaPage';
+import JapaMalaPage from './pages/JapaMalaPage';
+import GargShutraPage from './pages/GargShutraPage';
+import AsthPrashanaPage from './pages/AsthPrashanaPage';
+import BrahamMuhurtPage from './pages/BrahamMuhurtPage';
+import StudyPage from './pages/LifeCarrier/StudyPage';
+import CarrierPage from './pages/LifeCarrier/CarrierPage';
+import FinancePage from './pages/LifeCarrier/FinancePage';
+import MarriagePage from './pages/LifeCarrier/MarriagePage';
+import BusinessPage from './pages/LifeCarrier/BusinessPage';
+import BusinessNamingPage from './pages/LifeCarrier/BusinessNamingPage';
+import GeneralHealthPage from './pages/Health/GeneralHealthPage';
+import ParentsHealthPage from './pages/Health/ParentsHealthPage';
+import ChildrenHealthPage from './pages/Health/ChildrenHealthPage';
+import SpouseHealthPage from './pages/Health/SpouseHealthPage';
+import ManglikDoshaPage from './pages/Dosha/ManglikDoshaPage';
+import KalSarpDoshaPage from './pages/Dosha/KalSarpDoshaPage';
+import PitraDoshaPage from './pages/Dosha/PitraDoshaPage';
+import SadesatiPage from './pages/Dosha/SadesatiPage';
+import RahuDoshaPage from './pages/Dosha/RahuDoshaPage';
+import KetuDoshaPage from './pages/Dosha/KetuDoshaPage';
+import LoShuPage from './pages/Dosha/LoShuPage';
+import LalKitabPage from './pages/Dosha/LalKitabPage';
+import NakshatraPage from './pages/Speciality/NakshatraPage';
+import IsthdevPage from './pages/Speciality/IsthdevPage';
+import LKremediesPage from './pages/Speciality/LKremediesPage';
+import AdvDoshaPage from './pages/Speciality/AdvDoshaPage';
+import DigbalaPage from './pages/Speciality/DigbalaPage';
+import YantraPage from './pages/Speciality/YantraPage';
+import AscendentPage from './pages/Speciality/AscendentPage';
+import AyurPage from './pages/Speciality/AyurPage';
+import AuspiciousPage from './pages/Speciality/AuspiciousPage';
+import SadeSatiStatusPage from './pages/Speciality/SadeSatiStatusPage';
+import TithiPraveshPage from './pages/Speciality/TithiPraveshPage';
+import DailyPage from './pages/Horoscope/DailyPage';
+import MonthlyPage from './pages/Horoscope/MonthlyPage';
+import YearlyPage from './pages/Horoscope/YearlyPage';
 import AIAstrologer from './pages/AIAstrologer';
 import LiveChat from './pages/LiveChat';
 import LiveStream from './pages/LiveStream';
@@ -379,6 +415,238 @@ function App() {
             <Route
               path="/prashna"
               element={<AskPrasanaPage />}
+            />
+            <Route
+              path="/japa-mala"
+              element={<JapaMalaPage />}
+            />
+            <Route
+              path="/japa"
+              element={<JapaMalaPage />}
+            />
+            <Route
+              path="/garg-shutra"
+              element={<GargShutraPage />}
+            />
+            <Route
+              path="/garga-sutra"
+              element={<GargShutraPage />}
+            />
+            <Route
+              path="/ashtamangala-prashna"
+              element={<AsthPrashanaPage />}
+            />
+            <Route
+              path="/ashtamangala-prasna"
+              element={<AsthPrashanaPage />}
+            />
+            <Route
+              path="/asth-prashana"
+              element={<AsthPrashanaPage />}
+            />
+            <Route
+              path="/brahma-muhurt"
+              element={<BrahamMuhurtPage />}
+            />
+            <Route
+              path="/braham-muhurt"
+              element={<BrahamMuhurtPage />}
+            />
+            <Route
+              path="/kundali-hub/study"
+              element={<StudyPage />}
+            />
+            <Route
+              path="/study-analysis"
+              element={<StudyPage />}
+            />
+            <Route
+              path="/kundali-hub/career"
+              element={<CarrierPage />}
+            />
+            <Route
+              path="/career-analysis"
+              element={<CarrierPage />}
+            />
+            <Route
+              path="/kundali-hub/finance"
+              element={<FinancePage />}
+            />
+            <Route
+              path="/finance-analysis"
+              element={<FinancePage />}
+            />
+            <Route
+              path="/kundali-hub/marriage"
+              element={<MarriagePage />}
+            />
+            <Route
+              path="/marriage-analysis"
+              element={<MarriagePage />}
+            />
+            <Route
+              path="/kundali-hub/business"
+              element={<BusinessPage />}
+            />
+            <Route
+              path="/business-analysis"
+              element={<BusinessPage />}
+            />
+            <Route
+              path="/kundali-hub/business-naming"
+              element={<BusinessNamingPage />}
+            />
+            <Route
+              path="/business-naming"
+              element={<BusinessNamingPage />}
+            />
+            <Route
+              path="/kundali-hub/general-health"
+              element={<GeneralHealthPage />}
+            />
+            <Route
+              path="/general-health"
+              element={<GeneralHealthPage />}
+            />
+            <Route
+              path="/kundali-hub/parents-health"
+              element={<ParentsHealthPage />}
+            />
+            <Route
+              path="/parents-health"
+              element={<ParentsHealthPage />}
+            />
+            <Route
+              path="/kundali-hub/children-health"
+              element={<ChildrenHealthPage />}
+            />
+            <Route
+              path="/children-health"
+              element={<ChildrenHealthPage />}
+            />
+            <Route
+              path="/kundali-hub/spouse-health"
+              element={<SpouseHealthPage />}
+            />
+            <Route
+              path="/spouse-health"
+              element={<SpouseHealthPage />}
+            />
+            <Route
+              path="/kundali-hub/manglik-dosha"
+              element={<ManglikDoshaPage />}
+            />
+            <Route
+              path="/manglik-dosha"
+              element={<ManglikDoshaPage />}
+            />
+            <Route
+              path="/kundali-hub/kalsarp-dosha"
+              element={<KalSarpDoshaPage />}
+            />
+            <Route
+              path="/kalsarp-dosha"
+              element={<KalSarpDoshaPage />}
+            />
+            <Route
+              path="/kundali-hub/pitra-dosha"
+              element={<PitraDoshaPage />}
+            />
+            <Route
+              path="/pitra-dosha"
+              element={<PitraDoshaPage />}
+            />
+            <Route
+              path="/kundali-hub/sadesati"
+              element={<SadesatiPage />}
+            />
+            <Route
+              path="/sadesati"
+              element={<SadesatiPage />}
+            />
+            <Route
+              path="/kundali-hub/rahu-dosha"
+              element={<RahuDoshaPage />}
+            />
+            <Route
+              path="/rahu-dosha"
+              element={<RahuDoshaPage />}
+            />
+            <Route
+              path="/kundali-hub/ketu-dosha"
+              element={<KetuDoshaPage />}
+            />
+            <Route
+              path="/ketu-dosha"
+              element={<KetuDoshaPage />}
+            />
+            <Route
+              path="/kundali-hub/loshu-grid"
+              element={<LoShuPage />}
+            />
+            <Route
+              path="/loshu-grid"
+              element={<LoShuPage />}
+            />
+            <Route
+              path="/kundali-hub/lal-kitab"
+              element={<LalKitabPage />}
+            />
+            <Route
+              path="/kundali-hub/nakshatra"
+              element={<NakshatraPage />}
+            />
+            <Route
+              path="/kundali-hub/ishta-dev"
+              element={<IsthdevPage />}
+            />
+            <Route
+              path="/kundali-hub/lk-remedies"
+              element={<LKremediesPage />}
+            />
+            <Route
+              path="/kundali-hub/adv-dosha"
+              element={<AdvDoshaPage />}
+            />
+            <Route
+              path="/kundali-hub/digbala"
+              element={<DigbalaPage />}
+            />
+            <Route
+              path="/kundali-hub/yantra"
+              element={<YantraPage />}
+            />
+            <Route
+              path="/kundali-hub/ascendant"
+              element={<AscendentPage />}
+            />
+            <Route
+              path="/kundali-hub/ayur-jyotish"
+              element={<AyurPage />}
+            />
+            <Route
+              path="/kundali-hub/auspicious-naming"
+              element={<AuspiciousPage />}
+            />
+            <Route
+              path="/kundali-hub/sadesati-status"
+              element={<SadeSatiStatusPage />}
+            />
+            <Route
+              path="/kundali-hub/tithi-pravesh"
+              element={<TithiPraveshPage />}
+            />
+            <Route
+              path="/kundali-hub/daily-horoscope"
+              element={<DailyPage />}
+            />
+            <Route
+              path="/kundali-hub/monthly-horoscope"
+              element={<MonthlyPage />}
+            />
+            <Route
+              path="/kundali-hub/yearly-horoscope"
+              element={<YearlyPage />}
             />
             <Route
               path="/live-chat"

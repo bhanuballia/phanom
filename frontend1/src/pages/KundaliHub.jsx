@@ -67,6 +67,7 @@ const KundaliHub = () => {
   const [isGenerating100Page, setIsGenerating100Page] = useState(false);
   const [reportSuccessModal, setReportSuccessModal] = useState(null);
   const [isGenerating40Page, setIsGenerating40Page] = useState(false);
+  const [isGeneratingDasha5Yr, setIsGeneratingDasha5Yr] = useState(false);
   const [report40PageModal, setReport40PageModal] = useState(null);
   const [isGeneratingDhanYog, setIsGeneratingDhanYog] = useState(false);
   const [dhanYogSuccessModal, setDhanYogSuccessModal] = useState(null);
@@ -348,6 +349,56 @@ const KundaliHub = () => {
     }
   };
 
+  const handleDownloadDasha5YearPdf = async () => {
+    if (!birthData || isGeneratingDasha5Yr) return;
+    try {
+      setIsGeneratingDasha5Yr(true);
+      const rawCoords = birthData.coordinates || '28.6139,77.2090';
+      const [latStr, lonStr] = String(rawCoords).split(',');
+      const lat = parseFloat(birthData.lat ?? latStr) || 28.6139;
+      const lon = parseFloat(birthData.lon ?? lonStr) || 77.2090;
+      const tzOffset = parseFloat(birthData.tz_offset ?? birthData.tz ?? 5.5) || 5.5;
+
+      const payload = {
+        name: birthData.name || 'Native',
+        date: (birthData.dateOfBirth || birthData.dob || '1995-01-01').slice(0, 10),
+        time: birthData.timeOfBirth || birthData.tob || '12:00',
+        lat,
+        lon,
+        tz_offset: tzOffset,
+        place: birthData.placeOfBirth || birthData.pob || 'New Delhi, India',
+      };
+
+      const pythonBase = import.meta.env.VITE_PYTHON_ASTRO_URL || 'http://localhost:8000';
+      const res = await fetch(`${pythonBase}/api/report/dasha-5year-pdf`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(errText || `HTTP ${res.status}`);
+      }
+
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const safeName = (payload.name || 'Native').replace(/\s+/g, '_');
+      a.download = `Dasha_5Year_50Page_Report_${safeName}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error('Error generating 5-Year Dasha PDF:', err);
+      alert('5-Year Dasha 50-Page PDF generate karne me error aaya. Ensure Python backend (port 8000) is running.');
+    } finally {
+      setIsGeneratingDasha5Yr(false);
+    }
+  };
+
   const handleDownloadDhanYogReport = async () => {
     if (!birthData) return;
     try {
@@ -510,6 +561,138 @@ const KundaliHub = () => {
   }, [availableAstrologers, liveAstroStartIndex]);
 
   const handleRedirect = (type, value) => {
+    if (value === 'study') {
+      navigate('/kundali-hub/study', { state: { birthData } });
+      return;
+    }
+    if (value === 'career') {
+      navigate('/kundali-hub/career', { state: { birthData } });
+      return;
+    }
+    if (value === 'finance') {
+      navigate('/kundali-hub/finance', { state: { birthData } });
+      return;
+    }
+    if (value === 'marriage') {
+      navigate('/kundali-hub/marriage', { state: { birthData } });
+      return;
+    }
+    if (value === 'business') {
+      navigate('/kundali-hub/business', { state: { birthData } });
+      return;
+    }
+    if (value === 'business_naming') {
+      navigate('/kundali-hub/business-naming', { state: { birthData } });
+      return;
+    }
+    if (value === 'health') {
+      navigate('/kundali-hub/general-health', { state: { birthData } });
+      return;
+    }
+    if (value === 'parents_health') {
+      navigate('/kundali-hub/parents-health', { state: { birthData } });
+      return;
+    }
+    if (value === 'children_health') {
+      navigate('/kundali-hub/children-health', { state: { birthData } });
+      return;
+    }
+    if (value === 'spouse_health') {
+      navigate('/kundali-hub/spouse-health', { state: { birthData } });
+      return;
+    }
+    if (value === 'manglik') {
+      navigate('/kundali-hub/manglik-dosha', { state: { birthData } });
+      return;
+    }
+    if (value === 'kalsarp') {
+      navigate('/kundali-hub/kalsarp-dosha', { state: { birthData } });
+      return;
+    }
+    if (value === 'pitra') {
+      navigate('/kundali-hub/pitra-dosha', { state: { birthData } });
+      return;
+    }
+    if (value === 'sadesati') {
+      navigate('/kundali-hub/sadesati', { state: { birthData } });
+      return;
+    }
+    if (value === 'rahu') {
+      navigate('/kundali-hub/rahu-dosha', { state: { birthData } });
+      return;
+    }
+    if (value === 'ketu') {
+      navigate('/kundali-hub/ketu-dosha', { state: { birthData } });
+      return;
+    }
+    if (value === 'loshu') {
+      navigate('/kundali-hub/loshu-grid', { state: { birthData } });
+      return;
+    }
+    if (type === 'simple' && value === 'lalkitab') {
+      navigate('/kundali-hub/lk-remedies', { state: { birthData } });
+      return;
+    }
+    if (value === 'lalkitab') {
+      navigate('/kundali-hub/lal-kitab', { state: { birthData } });
+      return;
+    }
+    if (value === 'advanced_nakshatra') {
+      navigate('/kundali-hub/nakshatra', { state: { birthData } });
+      return;
+    }
+    if (value === 'ishtaDev') {
+      navigate('/kundali-hub/ishta-dev', { state: { birthData } });
+      return;
+    }
+    if (value === 'dosha') {
+      navigate('/kundali-hub/adv-dosha', { state: { birthData } });
+      return;
+    }
+    if (value === 'digbala') {
+      navigate('/kundali-hub/digbala', { state: { birthData } });
+      return;
+    }
+    if (value === 'yantra') {
+      navigate('/kundali-hub/yantra', { state: { birthData } });
+      return;
+    }
+    if (value === 'ascendant') {
+      navigate('/kundali-hub/ascendant', { state: { birthData } });
+      return;
+    }
+    if (value === 'medical_astrology') {
+      navigate('/kundali-hub/ayur-jyotish', { state: { birthData } });
+      return;
+    }
+    if (value === 'naming') {
+      navigate('/kundali-hub/auspicious-naming', { state: { birthData } });
+      return;
+    }
+    if (value === 'sadesati_report') {
+      navigate('/kundali-hub/sadesati-status', { state: { birthData } });
+      return;
+    }
+    if (value === 'tithi') {
+      navigate('/kundali-hub/tithi-pravesh', { state: { birthData } });
+      return;
+    }
+    if (value === 'daily') {
+      navigate('/kundali-hub/daily-horoscope', { state: { birthData } });
+      return;
+    }
+    if (value === 'monthly') {
+      navigate('/kundali-hub/monthly-horoscope', { state: { birthData } });
+      return;
+    }
+    if (value === 'yearly') {
+      navigate('/kundali-hub/yearly-horoscope', { state: { birthData } });
+      return;
+    }
+    if (value === 'dasha_5year_pdf') {
+      handleDownloadDasha5YearPdf();
+      return;
+    }
     if (!birthData) return;
 
     const basePortUrl = VEDIC_ASTROLOGY_BASE_URL;
@@ -1092,7 +1275,13 @@ const KundaliHub = () => {
     { key: 'rahu', name: 'Rahu Dosha', desc: 'North Node Remedies & Material Trials', icon: Sparkles },
     { key: 'ketu', name: 'Ketu Dosha', desc: 'South Node Spiritual Detachment', icon: Sparkles },
     { key: 'loshu', name: 'Lo Shu Grid', desc: 'Chinese Numerology Missing Numbers', icon: Grid },
-    { key: 'lalkitab', name: 'Lal Kitab', desc: 'Lal Kitab Kundli & Wonder Remedies', icon: BookOpen }
+    { key: 'lalkitab', name: 'Lal Kitab', desc: 'Lal Kitab Kundli & Wonder Remedies', icon: BookOpen },
+    {
+      key: 'dasha_5year_pdf',
+      name: isGeneratingDasha5Yr ? 'Generating 50-Page PDF...' : '5-Year Dasha PDF (50 Pages)',
+      desc: 'Hybrid 5-Year Dasha Roadmap PDF',
+      icon: FileText
+    }
   ];
 
   const specialtyRemedies = [
@@ -1166,7 +1355,7 @@ const KundaliHub = () => {
       id: 'sec-doshas',
       label: t(uiText.catDoshasOracles || '5. Doshas & Oracles'),
       desc: t(uiText.catDoshasOraclesDesc || 'Critical afflictions, nodal axes & karmic debts'),
-      count: 8,
+      count: 9,
       bg: 'bg-purple-50 hover:bg-purple-100/80 border-purple-200 text-purple-950',
       activeBg: 'bg-purple-600 text-white border-purple-700 shadow-md',
       badge: 'bg-purple-100 text-purple-900 border-purple-300',
@@ -1382,7 +1571,7 @@ const KundaliHub = () => {
                 {/* 7. Numerology Button */}
                 <button
                   type="button"
-                  onClick={() => navigate('/numerology')}
+                  onClick={() => navigate('/numerology', { state: { birthData } })}
                   className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-cyan-200 bg-gradient-to-r from-teal-50 via-cyan-50 to-teal-100/70 hover:from-teal-100 hover:to-cyan-100 text-teal-950 text-left transition-all duration-150 cursor-pointer shadow-xs group"
                   title="Click to open Numerology Calculator & Analysis"
                 >
@@ -1399,7 +1588,7 @@ const KundaliHub = () => {
                 {/* 8. Tarot Card Reading Button */}
                 <button
                   type="button"
-                  onClick={() => navigate('/tarot-reading')}
+                  onClick={() => navigate('/tarot-reading', { state: { birthData } })}
                   className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-purple-200 bg-gradient-to-r from-purple-50 via-fuchsia-50 to-purple-100/70 hover:from-purple-100 hover:to-fuchsia-100 text-purple-950 text-left transition-all duration-150 cursor-pointer shadow-xs group"
                   title="Click to open Tarot Card Reading"
                 >
@@ -1416,7 +1605,7 @@ const KundaliHub = () => {
                 {/* 9. Palmistry Button */}
                 <button
                   type="button"
-                  onClick={() => navigate('/palmistry')}
+                  onClick={() => navigate('/palmistry', { state: { birthData } })}
                   className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-rose-200 bg-gradient-to-r from-rose-50 via-pink-50 to-fuchsia-100/70 hover:from-rose-100 hover:to-pink-100 text-rose-950 text-left transition-all duration-150 cursor-pointer shadow-xs group"
                   title="Click to open Palmistry Reading & Analysis"
                 >
@@ -1431,12 +1620,11 @@ const KundaliHub = () => {
                 </button>
 
                 {/* 10. Face Reading Button */}
-                <a
-                  href={`${VEDIC_ASTROLOGY_BASE_URL}/?face_reading=true&hide_search=true`}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <button
+                  type="button"
+                  onClick={() => navigate('/face-reading', { state: { birthData } })}
                   className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-pink-200 bg-gradient-to-r from-pink-50 via-rose-50 to-orange-100/70 hover:from-pink-100 hover:to-rose-100 text-pink-950 text-left transition-all duration-150 cursor-pointer shadow-xs group"
-                  title="Click to open Face Reading in Vedic Astrology Dashboard"
+                  title="Click to open Face Reading Analysis"
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="text-[16px] font-bold tracking-tight truncate">
@@ -1446,15 +1634,14 @@ const KundaliHub = () => {
                   <span className="text-xs px-2 py-0.5 rounded-full font-bold flex-shrink-0 border bg-pink-100 text-pink-900 border-pink-300 group-hover:bg-pink-200 transition-colors">
                     {t('Open ↗') || 'Open ↗'}
                   </span>
-                </a>
+                </button>
 
                 {/* 11. KP Astrology Button */}
-                <a
-                  href={`${VEDIC_ASTROLOGY_BASE_URL}/?kp_astrology=true&hide_search=true`}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <button
+                  type="button"
+                  onClick={() => navigate('/kp-astrology', { state: { birthData } })}
                   className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-blue-200 bg-gradient-to-r from-blue-50 via-indigo-50 to-sky-100/70 hover:from-blue-100 hover:to-indigo-100 text-blue-950 text-left transition-all duration-150 cursor-pointer shadow-xs group"
-                  title="Click to open KP Astrology in Vedic Astrology Dashboard"
+                  title="Click to open KP Astrology Calculator"
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="text-[16px] font-bold tracking-tight truncate">
@@ -1464,15 +1651,14 @@ const KundaliHub = () => {
                   <span className="text-xs px-2 py-0.5 rounded-full font-bold flex-shrink-0 border bg-blue-100 text-blue-900 border-blue-300 group-hover:bg-blue-200 transition-colors">
                     {t('Open ↗') || 'Open ↗'}
                   </span>
-                </a>
+                </button>
 
                 {/* 12. Ask Prashna Button */}
-                <a
-                  href={`${VEDIC_ASTROLOGY_BASE_URL}/?prashna=true&hide_search=true`}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <button
+                  type="button"
+                  onClick={() => navigate('/ask-prashna', { state: { birthData } })}
                   className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-violet-200 bg-gradient-to-r from-violet-50 via-purple-50 to-indigo-100/70 hover:from-violet-100 hover:to-purple-100 text-violet-950 text-left transition-all duration-150 cursor-pointer shadow-xs group"
-                  title="Click to open Ask Prashna in Vedic Astrology Dashboard"
+                  title="Click to open Ask Prashna Oracle"
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="text-[16px] font-bold tracking-tight truncate">
@@ -1482,15 +1668,14 @@ const KundaliHub = () => {
                   <span className="text-xs px-2 py-0.5 rounded-full font-bold flex-shrink-0 border bg-violet-100 text-violet-900 border-violet-300 group-hover:bg-violet-200 transition-colors">
                     {t('Open ↗') || 'Open ↗'}
                   </span>
-                </a>
+                </button>
 
                 {/* 13. Ashtamangala Prasna Button */}
-                <a
-                  href={`${VEDIC_ASTROLOGY_BASE_URL}/?ashtamangala=true&hide_search=true`}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <button
+                  type="button"
+                  onClick={() => navigate('/ashtamangala-prashna', { state: { birthData } })}
                   className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-amber-200 bg-gradient-to-r from-amber-50 via-orange-50 to-red-100/70 hover:from-amber-100 hover:to-orange-100 text-amber-950 text-left transition-all duration-150 cursor-pointer shadow-xs group"
-                  title="Click to open Ashtamangala Prasna in Vedic Astrology Dashboard"
+                  title="Click to open Ashtamangala Prasna Oracle"
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="text-[16px] font-bold tracking-tight truncate">
@@ -1500,15 +1685,14 @@ const KundaliHub = () => {
                   <span className="text-xs px-2 py-0.5 rounded-full font-bold flex-shrink-0 border bg-amber-100 text-amber-900 border-amber-300 group-hover:bg-amber-200 transition-colors">
                     {t('Open ↗') || 'Open ↗'}
                   </span>
-                </a>
+                </button>
 
                 {/* 14. Garg Shutra Button */}
-                <a
-                  href={`${VEDIC_ASTROLOGY_BASE_URL}/?garga=true&hide_search=true`}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <button
+                  type="button"
+                  onClick={() => navigate('/garg-shutra', { state: { birthData } })}
                   className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-indigo-200 bg-gradient-to-r from-indigo-50 via-purple-50 to-blue-100/70 hover:from-indigo-100 hover:to-purple-100 text-indigo-950 text-left transition-all duration-150 cursor-pointer shadow-xs group"
-                  title="Click to open Garg Shutra in Vedic Astrology Dashboard"
+                  title="Click to open Garg Shutra Oracle"
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="text-[16px] font-bold tracking-tight truncate">
@@ -1518,7 +1702,7 @@ const KundaliHub = () => {
                   <span className="text-xs px-2 py-0.5 rounded-full font-bold flex-shrink-0 border bg-indigo-100 text-indigo-900 border-indigo-300 group-hover:bg-indigo-200 transition-colors">
                     {t('Open ↗') || 'Open ↗'}
                   </span>
-                </a>
+                </button>
 
               </nav>
 
@@ -1785,7 +1969,10 @@ const KundaliHub = () => {
               {/* 🌟 Love, Relationship & Compatibility: Love Calculator, Kundali Matching, Relationship Horoscope & Chat Now (4-column grid) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
                 {/* 1. Love Calculator Action Card */}
-                <div className="p-4 rounded-2xl border border-rose-300 bg-gradient-to-br from-rose-50/80 via-white to-red-50/60 shadow-sm flex flex-col justify-between group">
+                <div
+                  onClick={() => navigate('/love-calculator', { state: { birthData } })}
+                  className="p-4 rounded-2xl border border-rose-300 bg-gradient-to-br from-rose-50/80 via-white to-red-50/60 shadow-sm flex flex-col justify-between group cursor-pointer"
+                >
                   <div className="flex items-start gap-3 mb-3">
 
                     <div>
@@ -1798,19 +1985,23 @@ const KundaliHub = () => {
                     </div>
                   </div>
 
-                  <a
-                    href={`${VEDIC_ASTROLOGY_BASE_URL}/?compatibility-hub=true&hide_search=true`}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      navigate('/love-calculator', { state: { birthData } });
+                    }}
                     className="w-full py-2.5 px-4 bg-white hover:bg-amber-500 text-black rounded-xl font-medium text-[14px] shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
                   >
-
                     <span>{t('Click Here ↗') || 'Click Here ↗'}</span>
-                  </a>
+                  </button>
                 </div>
 
                 {/* 2. Kundali Matching Action Card */}
-                <div className="p-4 rounded-2xl border border-pink-300 bg-gradient-to-br from-pink-50/80 via-white to-rose-50/60 shadow-sm flex flex-col justify-between group">
+                <div
+                  onClick={() => navigate('/kundali-matching', { state: { birthData } })}
+                  className="p-4 rounded-2xl border border-pink-300 bg-gradient-to-br from-pink-50/80 via-white to-rose-50/60 shadow-sm flex flex-col justify-between group cursor-pointer"
+                >
                   <div className="flex items-start gap-3 mb-3">
 
                     <div>
@@ -1823,19 +2014,23 @@ const KundaliHub = () => {
                     </div>
                   </div>
 
-                  <a
-                    href={`${VEDIC_ASTROLOGY_BASE_URL}/?matchmaking=true&hide_search=true`}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      navigate('/kundali-matching', { state: { birthData } });
+                    }}
                     className="w-full py-2.5 px-4 bg-white hover:bg-amber-500 text-black rounded-xl font-medium text-[14px] shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
                   >
-
                     <span>{t('Click Here ↗') || 'Click Here ↗'}</span>
-                  </a>
+                  </button>
                 </div>
 
                 {/* 3. Relationship Horoscope Action Card */}
-                <div className="p-4 rounded-2xl border border-fuchsia-300 bg-gradient-to-br from-fuchsia-50/80 via-white to-pink-50/60 shadow-sm flex flex-col justify-between group">
+                <div
+                  onClick={() => navigate('/relationship-horoscope', { state: { birthData } })}
+                  className="p-4 rounded-2xl border border-fuchsia-300 bg-gradient-to-br from-fuchsia-50/80 via-white to-pink-50/60 shadow-sm flex flex-col justify-between group cursor-pointer"
+                >
                   <div className="flex items-start gap-3 mb-3">
 
                     <div>
@@ -1848,15 +2043,16 @@ const KundaliHub = () => {
                     </div>
                   </div>
 
-                  <a
-                    href={`${VEDIC_ASTROLOGY_BASE_URL}/?compatibility-hub=true&calculator=weekly-relationship&hide_search=true`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full py-2.5 px-4 bg-white hover:from-fuchsia-600 hover:to-pink-700 text-black font-medium text-[14px] rounded-xl shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      navigate('/relationship-horoscope', { state: { birthData } });
+                    }}
+                    className="w-full py-2.5 px-4 bg-white hover:bg-amber-500 text-black font-medium text-[14px] rounded-xl shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
                   >
-
                     <span>{t('Click Here ↗') || 'Click Here ↗'}</span>
-                  </a>
+                  </button>
                 </div>
 
                 {/* 4. Chat Now Action Card */}
@@ -1886,7 +2082,10 @@ const KundaliHub = () => {
               {/* 🌟 Wealth, Relationships, Upay & Business: Finance Analysis, Marriage Analysis, Remedies Report & Business Naming Side-by-Side (4-column grid) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
                 {/* 1. Finance Analysis Action Card */}
-                <div className="p-4 rounded-2xl border border-emerald-300 bg-gradient-to-br from-emerald-50/80 via-white to-green-50/60 shadow-sm flex flex-col justify-between group">
+                <div
+                  onClick={() => navigate('/kundali-hub/finance', { state: { birthData } })}
+                  className="p-4 rounded-2xl border border-emerald-300 bg-gradient-to-br from-emerald-50/80 via-white to-green-50/60 shadow-sm flex flex-col justify-between group cursor-pointer"
+                >
                   <div className="flex items-start gap-3 mb-3">
 
                     <div>
@@ -1898,8 +2097,12 @@ const KundaliHub = () => {
                   </div>
 
                   <button
-                    onClick={() => handleRedirect('simple', 'finance')}
-                    className="w-full py-2.5 px-4 bg-white hover:from-fuchsia-600 hover:to-pink-700 text-black font-medium text-[14px] rounded-xl shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      navigate('/kundali-hub/finance', { state: { birthData } });
+                    }}
+                    className="w-full py-2.5 px-4 bg-white hover:bg-amber-500 text-black font-medium text-[14px] rounded-xl shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
                   >
 
                     <span>{t('Click Here ↗') || 'Click Here ↗'}</span>
@@ -1907,7 +2110,10 @@ const KundaliHub = () => {
                 </div>
 
                 {/* 2. Marriage Analysis Action Card */}
-                <div className="p-4 rounded-2xl border border-rose-300 bg-gradient-to-br from-rose-50/80 via-white to-pink-50/60 shadow-sm flex flex-col justify-between group">
+                <div
+                  onClick={() => navigate('/kundali-hub/marriage', { state: { birthData } })}
+                  className="p-4 rounded-2xl border border-rose-300 bg-gradient-to-br from-rose-50/80 via-white to-pink-50/60 shadow-sm flex flex-col justify-between group cursor-pointer"
+                >
                   <div className="flex items-start gap-3 mb-3">
 
                     <div>
@@ -1919,8 +2125,12 @@ const KundaliHub = () => {
                   </div>
 
                   <button
-                    onClick={() => handleRedirect('simple', 'marriage')}
-                    className="w-full py-2.5 px-4 bg-white hover:bg-rose-700 text-blacks font-bold text-[14px] rounded-xl shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      navigate('/kundali-hub/marriage', { state: { birthData } });
+                    }}
+                    className="w-full py-2.5 px-4 bg-white hover:bg-amber-500 text-black font-bold text-[14px] rounded-xl shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
                   >
 
                     <span>{t('Click Here ↗') || 'Click Here ↗'}</span>
@@ -1928,7 +2138,10 @@ const KundaliHub = () => {
                 </div>
 
                 {/* 3. Remedies Report Action Card (Adjacent to Marriage Analysis) */}
-                <div className="p-4 rounded-2xl border border-teal-300 bg-gradient-to-br from-teal-50/80 via-emerald-50/50 to-cyan-50/60 shadow-sm flex flex-col justify-between group">
+                <div
+                  onClick={() => navigate('/kundali-hub/yantra', { state: { birthData } })}
+                  className="p-4 rounded-2xl border border-teal-300 bg-gradient-to-br from-teal-50/80 via-emerald-50/50 to-cyan-50/60 shadow-sm flex flex-col justify-between group cursor-pointer"
+                >
                   <div className="flex items-start gap-3 mb-3">
 
                     <div>
@@ -1940,17 +2153,23 @@ const KundaliHub = () => {
                   </div>
 
                   <button
-                    onClick={handleDownloadRemediesReport}
-                    disabled={isGeneratingRemedies}
-                    className="w-full py-2.5 px-4 bg-white hover:bg-teal-700 text-black font-bold text-[14px] rounded-xl shadow-sm transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      navigate('/kundali-hub/yantra', { state: { birthData } });
+                    }}
+                    className="w-full py-2.5 px-4 bg-white hover:bg-amber-500 text-black font-bold text-[14px] rounded-xl shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
                   >
 
-                    <span>{isGeneratingRemedies ? uiText.generatingRemediesBtn : (t('Click Here ↗') || 'Click Here ↗')}</span>
+                    <span>{t('Click Here ↗') || 'Click Here ↗'}</span>
                   </button>
                 </div>
 
                 {/* 4. Business Naming Action Card (Adjacent to Remedies Report) */}
-                <div className="p-4 rounded-2xl border border-cyan-300 bg-gradient-to-br from-cyan-50/80 via-white to-sky-50/60 shadow-sm flex flex-col justify-between group">
+                <div
+                  onClick={() => navigate('/kundali-hub/business-naming', { state: { birthData } })}
+                  className="p-4 rounded-2xl border border-cyan-300 bg-gradient-to-br from-cyan-50/80 via-white to-sky-50/60 shadow-sm flex flex-col justify-between group cursor-pointer"
+                >
                   <div className="flex items-start gap-3 mb-3">
 
                     <div>
@@ -1962,8 +2181,12 @@ const KundaliHub = () => {
                   </div>
 
                   <button
-                    onClick={() => handleRedirect('oracle', 'business_naming')}
-                    className="w-full py-2.5 px-4 bg-white hover:bg-cyan-600 hover:text-white text-black font-medium text-[14px] rounded-xl shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      navigate('/kundali-hub/business-naming', { state: { birthData } });
+                    }}
+                    className="w-full py-2.5 px-4 bg-white hover:bg-amber-500 text-black font-medium text-[14px] rounded-xl shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
                   >
 
                     <span>{t('Click Here ↗') || 'Click Here ↗'}</span>
@@ -1974,7 +2197,10 @@ const KundaliHub = () => {
               {/* 🌟 Vitality, Saturn Transit, Nadi & Pitra Dosha: Ascendant Analysis, Sadesati Report, Nadi Astrology & Pitra Dosha (4-column grid) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
                 {/* 1. Ascendant Analysis Action Card */}
-                <div className="p-4 rounded-2xl border border-sky-300 bg-gradient-to-br from-sky-50/80 via-white to-cyan-50/60 shadow-sm flex flex-col justify-between group">
+                <div
+                  onClick={() => navigate('/kundali-hub/ascendant', { state: { birthData } })}
+                  className="p-4 rounded-2xl border border-sky-300 bg-gradient-to-br from-sky-50/80 via-white to-cyan-50/60 shadow-sm flex flex-col justify-between group cursor-pointer"
+                >
                   <div className="flex items-start gap-3 mb-3">
 
                     <div>
@@ -1986,8 +2212,12 @@ const KundaliHub = () => {
                   </div>
 
                   <button
-                    onClick={() => handleRedirect('simple', 'ascendant')}
-                    className="w-full py-2.5 px-4 bg-white hover:bg-sky-700 text-black font-medium text-[14px] rounded-xl shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      navigate('/kundali-hub/ascendant', { state: { birthData } });
+                    }}
+                    className="w-full py-2.5 px-4 bg-white hover:bg-amber-500 text-black font-medium text-[14px] rounded-xl shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
                   >
 
                     <span>{t('Click Here ↗') || 'Click Here ↗'}</span>
@@ -1995,7 +2225,10 @@ const KundaliHub = () => {
                 </div>
 
                 {/* 2. Sadesati Report Action Card */}
-                <div className="p-4 rounded-2xl border border-purple-300 bg-gradient-to-br from-purple-50/80 via-indigo-50/50 to-violet-50/60 shadow-sm flex flex-col justify-between group">
+                <div
+                  onClick={() => navigate('/kundali-hub/sadesati-status', { state: { birthData } })}
+                  className="p-4 rounded-2xl border border-purple-300 bg-gradient-to-br from-purple-50/80 via-indigo-50/50 to-violet-50/60 shadow-sm flex flex-col justify-between group cursor-pointer"
+                >
                   <div className="flex items-start gap-3 mb-3">
 
                     <div>
@@ -2007,8 +2240,12 @@ const KundaliHub = () => {
                   </div>
 
                   <button
-                    onClick={() => handleRedirect('oracle', 'sadesati')}
-                    className="w-full py-2.5 px-4 bg-white hover:bg-purple-700 text-black font-bold text-xs rounded-xl shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      navigate('/kundali-hub/sadesati-status', { state: { birthData } });
+                    }}
+                    className="w-full py-2.5 px-4 bg-white hover:bg-amber-500 text-black font-bold text-xs rounded-xl shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
                   >
 
                     <span>{t('Click Here ↗') || 'Click Here ↗'}</span>
@@ -2016,7 +2253,10 @@ const KundaliHub = () => {
                 </div>
 
                 {/* 3. Nadi Astrology Action Card (Adjacent to Sadesati Report) */}
-                <div className="p-4 rounded-2xl border border-amber-300 bg-gradient-to-br from-amber-50/80 via-yellow-50/50 to-orange-50/60 shadow-sm flex flex-col justify-between group">
+                <div
+                  onClick={() => navigate('/nadi-astrology', { state: { birthData } })}
+                  className="p-4 rounded-2xl border border-amber-300 bg-gradient-to-br from-amber-50/80 via-yellow-50/50 to-orange-50/60 shadow-sm flex flex-col justify-between group cursor-pointer"
+                >
                   <div className="flex items-start gap-3 mb-3">
 
                     <div>
@@ -2027,19 +2267,24 @@ const KundaliHub = () => {
                     </div>
                   </div>
 
-                  <a
-                    href={`${VEDIC_ASTROLOGY_BASE_URL}/?nadi=true&hide_search=true`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full py-2.5 px-4 bg-white hover:bg-amber-600 hover:to-orange-600 text-black font-bold text-[14px] rounded-xl shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      navigate('/nadi-astrology', { state: { birthData } });
+                    }}
+                    className="w-full py-2.5 px-4 bg-white hover:bg-amber-500 text-black font-bold text-[14px] rounded-xl shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
                   >
 
                     <span>{t('Click Here ↗') || 'Click Here ↗'}</span>
-                  </a>
+                  </button>
                 </div>
 
                 {/* 4. Pitra Dosha Action Card (Adjacent to Nadi Astrology) */}
-                <div className="p-4 rounded-2xl border border-orange-300 bg-gradient-to-br from-orange-50/80 via-white to-amber-50/60 shadow-sm flex flex-col justify-between group">
+                <div
+                  onClick={() => navigate('/kundali-hub/pitra-dosha', { state: { birthData } })}
+                  className="p-4 rounded-2xl border border-orange-300 bg-gradient-to-br from-orange-50/80 via-white to-amber-50/60 shadow-sm flex flex-col justify-between group cursor-pointer"
+                >
                   <div className="flex items-start gap-3 mb-3">
 
                     <div>
@@ -2051,8 +2296,12 @@ const KundaliHub = () => {
                   </div>
 
                   <button
-                    onClick={() => handleRedirect('oracle', 'pitra')}
-                    className="w-full py-2.5 px-4 bg-white hover:bg-orange-600 hover:text-white text-black font-medium text-[14px] rounded-xl shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      navigate('/kundali-hub/pitra-dosha', { state: { birthData } });
+                    }}
+                    className="w-full py-2.5 px-4 bg-white hover:bg-amber-500 text-black font-medium text-[14px] rounded-xl shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
                   >
 
                     <span>{t('Click Here ↗') || 'Click Here ↗'}</span>

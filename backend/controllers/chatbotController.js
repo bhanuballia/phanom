@@ -751,6 +751,7 @@ const getVedAstroPredictions = async (userContext) => {
 
 // Function to call VedAstro Horoscope Chat API directly
 const getVedAstroChat = async (userMessage, userContext, sessionId = '') => {
+  let startTime = Date.now();
   try {
     if (!userContext.dob || !userContext.tob || !userContext.pob) {
       console.log('⚠️ Missing user context for VedAstro Chat call');
@@ -790,7 +791,7 @@ const getVedAstroChat = async (userMessage, userContext, sessionId = '') => {
     console.log(`📡 Calling VedAstro AI Chat: ${url}`);
 
     // VedAstro AI can take time, but we limit to 30s for better UX
-    const startTime = Date.now();
+    startTime = Date.now();
     console.log(`⏱️ [PERF] Starting VedAstro API call at ${new Date().toISOString()}`);
 
     const response = await axios.get(url, { timeout: 30000 }); // Reduced from 60s to 30s
@@ -851,73 +852,320 @@ const getVedAstroChat = async (userMessage, userContext, sessionId = '') => {
   }
 };
 
-// Function to get response from Gemini AI with user context
+// Helper to fetch real planetary & Dasha context from Python Astrology Engine
+const fetchLiveChartContext = async (userContext) => {
+  if (!userContext?.dob) return '';
+  try {
+    const cleanDate = String(userContext.dob).slice(0, 10);
+    const pythonUrl = process.env.PYTHON_ASTRO_URL || 'http://localhost:8000';
+    const payload = {
+      name: userContext.name || 'Seeker',
+      date: cleanDate,
+      time: userContext.tob || '12:00',
+      lat: Number(userContext.lat || 28.6139),
+      lon: Number(userContext.lon || 77.2090),
+      tz_offset: 5.5
+    };
+    const res = await axios.post(`${pythonUrl}/api/report/data`, payload, { timeout: 6000 });
+    const data = res.data;
+    if (!data) return '';
+
+    const houses = data.chart?.houses || data.charts?.houses || data.charts?.d1?.houses;
+    const lagna = houses?.[1]?.sign_name || houses?.['1']?.sign_name || data.ascendant_sign || 'Unknown';
+    const planets = (data.planet_positions || [])
+      .slice(0, 9)
+      .map((p) => `${p.planet || p.name}: ${p.sign || ''}${p.house ? ` (House ${p.house})` : ''}${p.nakshatra ? ` [${p.nakshatra}]` : ''}`)
+      .join(' | ');
+    const moon = (data.planet_positions || []).find((p) => (p.planet || p.name) === 'Moon');
+    const dasha = data.dasha?.current_mahadasha || data.vimshottari_dasha?.current_mahadasha || '';
+
+    return [
+      `Calculated Vedic Birth Chart (Swiss Ephemeris):`,
+      `- Lagna (Ascendant): ${lagna}`,
+      moon ? `- Moon Sign (Janma Rashi): ${moon.sign} (${moon.nakshatra || 'Nakshatra'})` : '',
+      dasha ? `- Current Mahadasha: ${dasha}` : '',
+      planets ? `- Planetary Positions: ${planets}` : ''
+    ].filter(Boolean).join('\n');
+  } catch (err) {
+    console.warn('⚠️ Live chart context fetch skipped:', err.message);
+    return '';
+  }
+};
+
+// Backend Guardrail: Abusive language & Off-topic (non-Vedic astrology) filter
+const BACKEND_ABUSIVE_REGEX = /\b(fuck|fucking|shit|bitch|bastard|asshole|dick|pussy|cunt|whore|slut|idiot|stupid|moron|madarchod|behenchod|bhenchod|bhosdike|chutiya|gandu|harami|kamina|kutte|kutta|randi|saala|sala|bc|mc)\b/i;
+const BACKEND_ASTRO_REGEX = /\b(astrolog|vedic|jyotish|kundali|kundli|horoscope|chart|lagna|rashi|rasi|nakshatra|dasha|mahadasha|antardasha|planet|graha|sun|moon|mars|mercury|jupiter|venus|saturn|rahu|ketu|house|bhava|yoga|dosha|mangal|kaal sarp|pitru|sade sati|marriage|vivah|shadi|love|relationship|partner|career|job|government|sarkari|business|finance|wealth|money|debt|loan|health|foreign|visa|travel|abroad|vastu|numerology|tarot|palmistry|prashna|prasna|ashtamangala|panchang|muhurta|muhurt|mantra|japa|remedy|upaya|parihara|gemstone|ratna|rudraksha|puja|pooja|festival|spiritual|karma|dharma|god|deity|shiva|vishnu|ganesha|hanuman|durga|lakshmi|krishna|rama|namaste|future|luck|destiny|birth|zodiac)\b/i;
+const BACKEND_OFF_TOPIC_REGEX = /\b(python|javascript|react|html|css|sql|code|coding|program|algorithm|cricket|ipl|football|fifa|movie|bollywood|hollywood|netflix|song|lyrics|recipe|cook|biryani|pizza|politics|election|minister|parliament|stock price|bitcoin|crypto|weather forecast|homework|algebra|calculus|physics|chemistry)\b/i;
+
+// Function to get response from Gemini AI with user context & live Vedic chart injection
 const getAIResponseFromGemini = async (userMessage, userContext = {}) => {
   try {
+    const cleanForGuard = (userMessage || '')
+      .replace(/\[Chart Context:[^\]]*\]/gi, '')
+      .replace(/\[Respond clearly in[^\]]*\]/gi, '')
+      .trim();
+
+    if (BACKEND_ABUSIVE_REGEX.test(cleanForGuard)) {
+      return '🙏 Please maintain a respectful and peaceful tone in this sacred Vedic astrology space. I cannot respond to abusive or inappropriate language.';
+    }
+    if (BACKEND_OFF_TOPIC_REGEX.test(cleanForGuard) && !BACKEND_ASTRO_REGEX.test(cleanForGuard)) {
+      return '🕉️ Namaste! I am a dedicated Vedic Astrology (Jyotish Shastra) AI guide and can only assist with Kundali, Dasha, Marriage, Career, Finance, Health, Vastu, Numerology, Panchang, and Vedic Remedies.';
+    }
+
     if (!model) return null;
 
     console.log('🔮 Generating Gemini AI response for:', userMessage);
 
     let contextPrompt = '';
-    let predictionsText = '';
+    if (userContext.name) contextPrompt += `Seeker Name: ${userContext.name}\n`;
+    if (userContext.dob) {
+      contextPrompt += `Date of Birth: ${String(userContext.dob).slice(0, 10)}\n`;
+      if (userContext.tob) contextPrompt += `Time of Birth: ${userContext.tob}\n`;
+      if (userContext.pob) contextPrompt += `Place of Birth: ${userContext.pob}\n`;
 
-    if (userContext.name) {
-      contextPrompt = `User Name: ${userContext.name}\n`;
-      if (userContext.dob) {
-        contextPrompt += `Date of Birth: ${new Date(userContext.dob).toLocaleDateString()}\n`;
-        contextPrompt += `Time of Birth: ${userContext.tob}\n`;
-        contextPrompt += `Place of Birth: ${userContext.pob}\n`;
+      // Inject real planetary & Dasha placements from Python engine
+      const liveChart = await fetchLiveChartContext(userContext);
+      if (liveChart) {
+        contextPrompt += `\n${liveChart}\n`;
+      }
+    }
 
-        // Check if query is personal astrological before calling VedAstro
-        const personalTriggers = [
-          'my career', 'career', 'future', 'prediction', 'भविष्य', 'करियर',
-          'marriage', 'shadi', 'vivah', 'शादी', 'विवाह',
-          'health', 'स्वास्थ्य',
-          'horoscope', 'rashifal', 'राशिफल', 'rashiphal',
-          'kundli', 'kundali', 'birth chart', 'कुंडली', 'कुण्डली',
-          'remedy', 'gemstone', 'रत्न', 'उपाय',
-          'stars', 'सितारे', 'graha', 'planet', 'kundali',
-          'myself', 'who am i', 'my profile', 'मेरे बारे में'
-        ];
-        const isPersonalAstrological = personalTriggers.some(trigger => userMessage.toLowerCase().includes(trigger.toLowerCase()));
+    const systemPrompt = `You are "Acharya Swamini", a senior, deeply learned Vedic Astrologer (Jyotish Acharya) on AstroConsult.
+You are an expert across ALL branches of Vedic & Indian astrology:
+- Parashara Jyotish (D1 Lagna, D9 Navamsha, D10 Dashamsha, Planetary Yogas, Ashtakavarga)
+- Vimshottari & Yogini Dasha timing, Gochara (Transits), Sade Sati
+- Marriage & Kundali Matching (Ashtakoota, 7th house, Mangal Dosha)
+- Career, Business, Wealth (2nd/10th/11th houses, Dhan Yoga, Raj Yoga)
+- Doshas & Remedies (Kaal Sarp, Pitru, Mangal, Rahu-Ketu, Mantras, Gemstones, Charity/Parihara)
+- Prashna Shastra, Ashtamangala Prasna, KP Astrology, Nadi, Vastu Shastra, Numerology, Panchang, Muhurta & Hindu Festivals.
 
-        if (isPersonalAstrological) {
-          // PRIMARY STRATEGY for personal queries: Use VedAstro AI Engine
-          console.log("🚀 Attempting to call VedAstro AI Engine for personal query...");
-          const vedAstroReply = await getVedAstroChat(userMessage, userContext);
+${contextPrompt ? `SEEKER BIRTH & CHART CONTEXT:\n${contextPrompt}` : 'No birth chart provided yet (answer using general Vedic astrology principles, and gently invite them to add birth details only if needed for exact personal timing).'}
 
-          if (vedAstroReply) {
-            console.log("✅ VedAstro Engine replied successfully.");
-            return typeof vedAstroReply === 'object' ? vedAstroReply.text : vedAstroReply;
-          } else {
-            console.log("⚠️ VedAstro Engine failed or timed out.");
-            // Fallback to Gemini if VedAstro fails
-          }
-        } else {
-          console.log("ℹ️ Non-personal query with birth context, skipping VedAstro engine.");
+SEEKER QUESTION:
+"${userMessage}"
+
+INSTRUCTIONS:
+1. Answer ANY astrology, spiritual, Kundali, Vastu, Numerology, Panchang, Mantra, or life-guidance question thoroughly and accurately. Only decline completely unrelated non-astrology topics (like coding, politics, or sports).
+2. If the user's chart context is provided above, ALWAYS cite their actual Lagna, Rashi, relevant House/Planet placements, and Dasha in your explanation.
+3. Structure your response cleanly in 3 concise sections:
+   - **Planetary Insight**: Direct astrological reasoning for their question.
+   - **Guidance & Timing**: Practical, empowering outlook and favorable periods.
+   - **Vedic Remedy (Upaya)**: 1–2 simple, authentic remedies (mantra, charity, or habit).
+4. Language: Reply in the same language as the user's question (or follow any explicit "[Respond clearly in ...]" instruction if present).
+5. Tone: Warm, dignified, compassionate, and non-fearmongering. Never predict death or incurable doom. Use subtle spiritual emojis (🙏✨🕉️).`;
+
+    // 1. Try primary Gemini model, then automatic fallback models on 429/quota
+    const fallbackModelNames = ['gemini-2.0-flash-lite', 'gemini-1.5-flash', 'gemini-2.0-flash'];
+    const modelsToTry = [model];
+    if (typeof genAI !== 'undefined' && genAI) {
+      for (const mName of fallbackModelNames) {
+        try {
+          modelsToTry.push(genAI.getGenerativeModel({ model: mName }));
+        } catch {
+          // ignore
         }
       }
     }
 
-    // Default to Gemini AI if VedAstro is not applicable or fails
-    const systemPrompt = `You are "Swamini", a premium spiritual AI guide and expert in Vedic Astrology and Hindu traditions (Pooja Path).
-    ${contextPrompt}
-    Current user question: "${userMessage}"
-    
-    CRITICAL RESTRICTION: You MUST ONLY answer questions related to Astrology, Hindu Spirituality, Vedic traditions, Panchang, Festivals, and Pooja Path.
-    If the user asks about anything else (e.g., politics, sports, general technology, unrelated news), politely decline and state that you are here to provide spiritual and astrological guidance only.
-    
-    Guidelines:
-    1. Respond in a spiritual, helpful, and respectful tone.
-    2. Provide accurate information based on Vedic scriptures.
-    3. For panchang, festivals, or lunar dates (amavasya, etc.), use your internal knowledge or the provided search context.
-    4. If birth details are missing and the question requires a personal horoscope, politely ask for them.
-    5. Keep the response concise and supportive.
-    6. Use spiritual emojis 🙏✨🕉 where appropriate.`;
+    for (const activeModel of modelsToTry) {
+      if (!activeModel) continue;
+      try {
+        const result = await activeModel.generateContent(systemPrompt);
+        const response = await result.response;
+        const text = response.text();
+        if (text && text.trim()) return text;
+      } catch (modelErr) {
+        console.warn('⚠️ Gemini model attempt failed:', modelErr.message?.slice(0, 120));
+      }
+    }
 
-    const result = await model.generateContent(systemPrompt);
-    const response = await result.response;
-    return response.text();
+    // 2. Smart Offline Vedic Chart Responder (multilingual — never falls back to English when another Indian language is selected)
+    const cleanQ = userMessage.replace(/\[Chart Context:[^\]]*\]/gi, '').replace(/\[Respond clearly in[^\]]*\]/gi, '').trim();
+    const chartTagMatch = userMessage.match(/\[Chart Context:\s*([^\]]+)\]/i);
+    const chartLine = chartTagMatch ? chartTagMatch[1] : (contextPrompt ? contextPrompt.split('\n').filter(Boolean).slice(0, 4).join(' • ') : 'Vedic Jyotish');
+    const langMatch = userMessage.match(/\[Respond clearly in\s+([A-Za-z]+)/i);
+    const reqLang = (langMatch ? langMatch[1] : 'english').toLowerCase();
+    const qLower = cleanQ.toLowerCase();
+
+    const topicKey =
+      (qLower.includes('marriage') || qLower.includes('love') || qLower.includes('vivah') || qLower.includes('বিবাহ') || qLower.includes('शादी')) ? 'marriage'
+      : (qLower.includes('career') || qLower.includes('job') || qLower.includes('money') || qLower.includes('business') || qLower.includes('চাকরি') || qLower.includes('करियर')) ? 'career'
+      : (qLower.includes('dasha') || qLower.includes('mahadasha') || qLower.includes('দশা') || qLower.includes('दशा')) ? 'dasha'
+      : 'general';
+
+    const OFFLINE_TEMPLATES = {
+      bengali: {
+        header: '🙏 **বৈদিক জ্যোতিষ পরামর্শ**',
+        p1: '১. গ্রহগত বিশ্লেষণ',
+        p2: '২. দিকনির্দেশনা ও সময়',
+        p3: '৩. বৈদিক উপায় (প্রতিকার)',
+        marriage: [
+          `আপনার কুণ্ডলী (${chartLine}) অনুযায়ী সপ্তম ভাব, শুক্র এবং বৃহস্পতি বিবাহ ও সম্পর্কের সৌহার্দ্য নির্দেশ করে।`,
+          'বৃহস্পতির শুভ গোচর আপনার সপ্তম ভাব বা চন্দ্র রাশির ওপর প্রভাব ফেললে বিবাহের শুভ যোগ ও সম্পর্কের স্থায়িত্ব আসে।',
+          'শুক্রবার "ॐ শুং শুক্রায় নমঃ" ১০৮ বার জপ করুন এবং সাদা ফুল বা মিষ্টি অর্পণ করুন।'
+        ],
+        career: [
+          `আপনার কুণ্ডলী (${chartLine}) অনুযায়ী দশম ভাব (কর্ম), দ্বিতীয় ভাব (ধন) ও একাদশ ভাব (লাভ) কর্মজীবন ও আর্থিক উন্নতি নির্দেশ করে।`,
+          'নিয়মিত পরিশ্রম এবং শুভ অন্তর্দশার সময় কর্মক্ষেত্রে পদোন্নতি ও আর্থিক স্থিতিশীলতা বৃদ্ধি পাবে।',
+          'প্রতিদিন সূর্যোদয়ে সূর্যকে জল অর্পণ করুন এবং "ॐ ঘৃণি সূর্যায় নমঃ" জপ করুন।'
+        ],
+        dasha: [
+          `আপনার বিংশোত্তরী মহাদশা ও অন্তর্দশা (${chartLine}) বর্তমানে কোন ভাবের কর্মফল সক্রিয় তা নির্দেশ করে।`,
+          'সক্রিয় দশা অধিপতির অনুকূল সময়ে গুরুত্বপূর্ণ সিদ্ধান্ত গ্রহণ করলে সাফল্য সহজ হয়।',
+          'প্রতিদিন "ॐ নমঃ শিবায়" ১০৮ বার জপ করুন এবং দশা অধিপতির বারে দান করুন।'
+        ],
+        general: [
+          `আপনার জন্মকুণ্ডলী (${chartLine}) কেন্দ্র (১ম, ৪র্থ, ৭ম, ১০ম) ও ত্রিকোণ (১ম, ৫ম, ৯ম) ভাবের মাধ্যমে ধৈর্য ও উন্নতির ইঙ্গিত দেয়।`,
+          'শুভ চন্দ্র ও বৃহস্পতির গোচরে গুরুত্বপূর্ণ কাজ শুরু করুন এবং তাড়াহুড়ো এড়িয়ে চলুন।',
+          'প্রতিদিন "ॐ নমঃ শিবায়" ১০৮ বার জপ করুন (আমাদের ডিজিটাল জপ মালা ব্যবহার করুন) এবং বৃহস্পতিবার বা শনিবার প্রদীপ জ্বালান।'
+        ]
+      },
+      hindi: {
+        header: '🙏 **वैदिक ज्योतिष मार्गदर्शन**',
+        p1: '1. ग्रहीय विश्लेषण',
+        p2: '2. मार्गदर्शन और समय',
+        p3: '3. वैदिक उपाय (परिहार)',
+        marriage: [
+          `आपकी कुंडली (${chartLine}) के अनुसार सप्तम भाव, शुक्र और बृहस्पति विवाह एवं दांपत्य सुख के कारक हैं।`,
+          'बृहस्पति के शुभ गोचर और अनुकूल अंतर्दशा में विवाह के प्रबल योग बनते हैं।',
+          'शुक्रवार को "ॐ शुं शुक्राय नमः" का 108 बार जाप करें।'
+        ],
+        career: [
+          `आपकी कुंडली (${chartLine}) में दशम भाव (कर्म), द्वितीय भाव (धन) और एकादश भाव (लाभ) करियर की प्रगति दर्शाते हैं।`,
+          'अनुकूल महादशा और नियमित प्रयास से पदोन्नति और आर्थिक स्थिरता प्राप्त होगी।',
+          'प्रतिदिन सूर्य को अर्घ्य दें और "ॐ घृणि सूर्याय नमः" का जाप करें।'
+        ],
+        dasha: [
+          `आपकी विंशोत्तरी महादशा और अंतर्दशा (${chartLine}) वर्तमान में सक्रिय कर्मफल को दर्शाती है।`,
+          'दशा स्वामी के अनुकूल समय में लिए गए निर्णय श्रेष्ठ फल देते हैं।',
+          'प्रतिदिन "ॐ नमः शिवाय" का 108 बार जाप करें और गुरुवार को दान करें।'
+        ],
+        general: [
+          `आपकी कुंडली (${chartLine}) केंद्र और त्रिकोण भावों के माध्यम से उन्नति और आत्मबल का संकेत देती है।`,
+          'शुभ ग्रह गोचर के समय धैर्यपूर्वक कदम बढ़ाएँ।',
+          'प्रतिदिन "ॐ नमः शिवाय" का 108 बार जाप करें और सुबह घी का दीपक जलाएँ।'
+        ]
+      },
+      tamil: {
+        header: '🙏 **வேத ஜோதிட வழிகாட்டுதல்**',
+        p1: '1. கிரக நிலை',
+        p2: '2. வழிகாட்டுதல் & நேரம்',
+        p3: '3. வேத பரிகாரம்',
+        general: [
+          `உங்கள் ஜாதகம் (${chartLine}) கேந்திர மற்றும் திரிகோண ஸ்தானங்களின் மூலம் வளர்ச்சியைக் காட்டுகிறது.`,
+          'சுப கிரக பெயர்ச்சி காலங்களில் முக்கிய முடிவுகளை எடுப்பது சிறந்தது.',
+          'தினமும் "ஓம் நம சிவாய" 108 முறை ஜபம் செய்யுங்கள்.'
+        ]
+      },
+      telugu: {
+        header: '🙏 **వేద జ్యోతిష్య మార్గదర్శనం**',
+        p1: '1. గ్రహ విశ్లేషణ',
+        p2: '2. మార్గదర్శనం & సమయం',
+        p3: '3. వేద పరిహారం',
+        general: [
+          `మీ జాతకం (${chartLine}) కేంద్ర మరియు త్రికోణ స్థానాల ద్వారా పురోగతిని సూచిస్తుంది.`,
+          'శుభ గ్రహ గోచార సమయంలో కీలక నిర్ణయాలు తీసుకోవడం శుభప్రదం.',
+          'ప్రతిరోజూ "ఓం నమః శివాయ" 108 సార్లు జపించండి.'
+        ]
+      },
+      marathi: {
+        header: '🙏 **वैदिक ज्योतिष मार्गदर्शन**',
+        p1: '१. ग्रह विश्लेषण',
+        p2: '२. मार्गदर्शन व काळ',
+        p3: '३. वैदिक उपाय',
+        general: [
+          `तुमच्या कुंडलीनुसार (${chartLine}) केंद्र आणि त्रिकोण स्थाने प्रगती व स्थैर्य दर्शवतात.`,
+          'शुभ ग्रह गोचराच्या काळात योग्य निर्णय घेतल्यास यश मिळते.',
+          'दररोज "ॐ नमः शिवाय" चा १०८ वेळा जप करा.'
+        ]
+      },
+      gujarati: {
+        header: '🙏 **વૈદિક જ્યોતિષ માર્ગદર્શન**',
+        p1: '૧. ગ્રહ વિશ્લેષણ',
+        p2: '૨. માર્ગદર્શન અને સમય',
+        p3: '૩. વૈદિક ઉપાય',
+        general: [
+          `તમારી કુંડળી (${chartLine}) કેન્દ્ર અને ત્રિકોણ ભાવો દ્વારા પ્રગતિનો સંકેત આપે છે.`,
+          'શુભ ગ્રહ ગોચર દરમિયાન મહત્વના નિર્ણયો લેવા લાભદાયી રહેશે.',
+          'દરરોજ "ૐ નમઃ શિવાય" નો ૧૦૮ વાર જાપ કરો.'
+        ]
+      },
+      kannada: {
+        header: '🙏 **ವೇದ ಜ್ಯೋತಿಷ್ಯ ಮಾರ್ಗದರ್ಶನ**',
+        p1: '೧. ಗ್ರಹ ವಿಶ್ಲೇಷಣೆ',
+        p2: '೨. ಮಾರ್ಗದರ್ಶನ ಮತ್ತು ಸಮಯ',
+        p3: '೩. ವೇದ ಪರಿಹಾರ',
+        general: [
+          `ನಿಮ್ಮ ಜಾತಕ (${chartLine}) ಕೇಂದ್ರ ಮತ್ತು ತ್ರಿಕೋಣ ಭಾವಗಳ ಮೂಲಕ ಪ್ರಗತಿಯನ್ನು ಸೂಚಿಸುತ್ತದೆ.`,
+          'ಶುಭ ಗ್ರಹ ಸಂಚಾರದ ಸಮಯದಲ್ಲಿ ಪ್ರಮುಖ ನಿರ್ಧಾರಗಳನ್ನು ತೆಗೆದುಕೊಳ್ಳಿ.',
+          'ಪ್ರತಿದಿನ "ಓಂ ನಮಃ ಶಿವಾಯ" 108 ಬಾರಿ ಜಪಿಸಿ.'
+        ]
+      },
+      malayalam: {
+        header: '🙏 **വേദ ജ്യോതിഷ മാർഗ്ഗനിർദ്ദേശം**',
+        p1: '1. ഗ്രഹ വിശകലനം',
+        p2: '2. മാർഗ്ഗനിർദ്ദേശവും സമയവും',
+        p3: '3. വേദ പരിഹാരം',
+        general: [
+          `നിങ്ങളുടെ ജാതകം (${chartLine}) കേന്ദ്ര-ത്രികോണ ഭാവങ്ങളിലൂടെ പുരോഗതി സൂചിപ്പിക്കുന്നു.`,
+          'ശുഭ ഗ്രഹ സംക്രമണ സമയത്ത് പ്രധാന തീരുമാനങ്ങൾ എടുക്കുക.',
+          'ദിവസവും "ഓം നമഃ ശിവായ" 108 തവണ ജപിക്കുക.'
+        ]
+      },
+      punjabi: {
+        header: '🙏 **ਵੈਦਿਕ ਜੋਤਿਸ਼ ਮਾਰਗਦਰਸ਼ਨ**',
+        p1: '1. ਗ੍ਰਹਿ ਵਿਸ਼ਲੇਸ਼ਣ',
+        p2: '2. ਮਾਰਗਦਰਸ਼ਨ ਅਤੇ ਸਮਾਂ',
+        p3: '3. ਵੈਦਿਕ ਉਪਾਅ',
+        general: [
+          `ਤੁਹਾਡੀ ਕੁੰਡਲੀ (${chartLine}) ਕੇਂਦਰ ਅਤੇ ਤ੍ਰਿਕੋਣ ਭਾਵਾਂ ਰਾਹੀਂ ਤਰੱਕੀ ਦਾ ਸੰਕੇਤ ਦਿੰਦੀ ਹੈ।`,
+          'ਸ਼ੁਭ ਗ੍ਰਹਿ ਗੋਚਰ ਦੌਰਾਨ ਮਹੱਤਵਪੂਰਨ ਫੈਸਲੇ ਲਓ।',
+          'ਰੋਜ਼ਾਨਾ "ਓਮ ਨਮਹ ਸ਼ਿਵਾਏ" ਦਾ 108 ਵਾਰ ਜਾਪ ਕਰੋ।'
+        ]
+      },
+      sanskrit: {
+        header: '🙏 **वैदिकज्योतिषमार्गदर्शनम्**',
+        p1: '१. ग्रहविश्लेषणम्',
+        p2: '२. मार्गदर्शनं कालश्च',
+        p3: '३. वैदिकः उपायः',
+        general: [
+          `भवतः जन्मकुण्डल्याम् (${chartLine}) केन्द्रत्रिकोणभावाः उन्नतिं सूचयन्ति।`,
+          'शुभग्रहगोचरे धैर्येण कार्याणि आरभताम्।',
+          'प्रतिदिनं "ॐ नमः शिवाय" इति १०८ वारं जपतु।'
+        ]
+      },
+      english: {
+        header: '🙏 **Vedic Jyotish Guidance**',
+        p1: '1. Planetary Insight',
+        p2: '2. Guidance & Timing',
+        p3: '3. Vedic Remedy (Upaya)',
+        marriage: [
+          `For marriage and relationships (${chartLine}), the 7th house, Venus (Shukra), and Jupiter (Guru) govern union, harmony, and longevity.`,
+          'Favourable Jupiter transits over your 7th house or natal Moon bring meaningful proposals and deeper emotional commitment.',
+          'Chant "Om Shum Shukraya Namah" on Fridays and offer white flowers or sweets for relationship harmony.'
+        ],
+        career: [
+          `For career and wealth (${chartLine}), the 10th house (Karma), 2nd house (Dhana), and 11th house (Labha) along with Saturn and Jupiter indicate growth.`,
+          'Steady discipline and skill-building now will pay off strongly as benefic Antardashas activate your 10th and 11th houses.',
+          'Offer water to the rising Sun (Surya Arghya) daily and chant "Om Ghrini Suryaya Namah" for authority and career stability.'
+        ],
+        dasha: [
+          `Your Vimshottari Dasha & Antardasha (${chartLine}) reveal which planetary houses are currently delivering their promised karmic fruits.`,
+          'Align major initiatives with the natural significations of your active Mahadasha and Antardasha lords for smoothest progress.',
+          'Perform daily Japa for your current Dasha lord and observe charity on its ruling weekday.'
+        ],
+        general: [
+          `Your chart (${chartLine}) highlights a karmic focus on self-mastery, steady dharma, and planetary alignment across your Kendra and Trikona houses.`,
+          'Focus on consistent effort during favourable Moon and Jupiter transits. Avoid impulsive decisions during Rahu Kaal.',
+          'Chant "Om Namah Shivaya" 108 times daily using our Digital Japa Mala and light a ghee diya on Thursday or Saturday morning.'
+        ]
+      }
+    };
+
+    const tpl = OFFLINE_TEMPLATES[reqLang] || OFFLINE_TEMPLATES.english;
+    const [insight, guidance, remedy] = tpl[topicKey] || tpl.general;
+
+    return `${tpl.header}\n\n**${tpl.p1}**\n${insight}\n\n**${tpl.p2}**\n${guidance}\n\n**${tpl.p3}**\n${remedy} ✨🕉️`;
   } catch (error) {
     console.error('💥 getAIResponseFromGemini error:', error.message);
     return null;

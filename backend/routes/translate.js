@@ -26,6 +26,7 @@ const D45AkshavedamshaTranslation = require('../models/D45AkshavedamshaTranslati
 const D60ShashtiamshaTranslation = require('../models/D60ShashtiamshaTranslation');
 const MatchmakingTranslation = require('../models/MatchmakingTranslation');
 const SunSignCompatibilityTranslation = require('../models/SunSignCompatibilityTranslation');
+const AshtamangalaTranslation = require('../models/AshtamangalaTranslation');
 const { defaultTranslations } = require('../services/astroTranslationSeeder');
 const { defaultMatchmakingData } = require('../services/matchmakingTranslationSeeder');
 const { sunSignSeedData } = require('../services/sunSignTranslationSeeder');
@@ -51,6 +52,38 @@ const translateFallback = (text, targetLang) => {
     }).on('error', () => resolve(text));
   });
 };
+
+// GET /api/translate/ashtamangala/:lang
+router.get('/ashtamangala/:lang', async (req, res) => {
+  try {
+    const lang = (req.params.lang || 'en').toLowerCase().trim();
+    if (lang === 'en') {
+      return res.json({ success: true, lang: 'en', data: {} });
+    }
+
+    const doc = await AshtamangalaTranslation.findOne({ lang }).lean();
+    if (!doc) {
+      return res.status(404).json({
+        success: false,
+        message: `No Ashtamangala translations found for language: ${lang}`
+      });
+    }
+
+    const dict = {};
+    for (const item of doc.entries || []) {
+      dict[item.key] = item.value;
+    }
+
+    return res.json({
+      success: true,
+      lang,
+      data: dict
+    });
+  } catch (error) {
+    console.error('Error fetching Ashtamangala translations from DB:', error);
+    return res.status(500).json({ success: false, error: error.message });
+  }
+});
 
 // GET /api/translate/matchmaking/:lang
 router.get('/matchmaking/:lang', async (req, res) => {

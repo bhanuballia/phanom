@@ -1,0 +1,184 @@
+import React, { useState, useEffect } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { Star, ChevronRight, PhoneCall, ArrowUpRight } from 'lucide-react';
+import Navigation from '../../components/Navigation';
+import { useAuth } from '../../context/AuthContext';
+import AdvancedNakshatraViewer from '../../components/AdvancedNakshatraViewer';
+
+const LIVE_NAKSHATRA_ASTROLOGERS = [
+    {
+        name: 'Pt. Ravi Jhangra',
+        specialization: '27 Nakshatras, Pada & Tarabala',
+        rating: 4.9,
+        pricing: 25,
+        image: '/images/astrologers/ravi-jhangra.jpg'
+    },
+    {
+        name: 'Acharya Kavita Sharma',
+        specialization: 'Nakshatra Deity, Yoni & Remedies',
+        rating: 4.8,
+        pricing: 30,
+        image: '/images/astrologers/kavita-sharma.jpg'
+    },
+    {
+        name: 'Dr. Ramesh Shastri',
+        specialization: 'Vedic Lunar Mansions & Muhurat',
+        rating: 4.9,
+        pricing: 35,
+        image: '/images/astrologers/ramesh-shastri.jpg'
+    }
+];
+
+export default function NakshatraPage() {
+    const location = useLocation();
+    const { user } = useAuth();
+    const routeBirthData = location.state?.birthData || null;
+    const [astroIndex, setAstroIndex] = useState(0);
+
+    useEffect(() => {
+        const timer = setInterval(() => {
+            setAstroIndex((prev) => (prev + 1) % LIVE_NAKSHATRA_ASTROLOGERS.length);
+        }, 5000);
+        return () => clearInterval(timer);
+    }, []);
+
+    const currentAstro = LIVE_NAKSHATRA_ASTROLOGERS[astroIndex];
+
+    const birthProfile = React.useMemo(() => {
+        const savedRaw = localStorage.getItem('worksheetData');
+        const parsed = savedRaw ? (() => { try { return JSON.parse(savedRaw); } catch { return null; } })() : null;
+        const bdLocal = parsed?.basic_details || {};
+        const formRaw = localStorage.getItem('kundaliFormData');
+        const parsedForm = formRaw ? (() => { try { return JSON.parse(formRaw); } catch { return null; } })() : null;
+
+        const rawDate =
+            routeBirthData?.date ||
+            routeBirthData?.dob ||
+            parsedForm?.date ||
+            bdLocal.birth_date ||
+            bdLocal.date ||
+            user?.dateOfBirth ||
+            user?.dob ||
+            '';
+        const cleanDate = rawDate ? String(rawDate).slice(0, 10) : '';
+
+        return {
+            name: routeBirthData?.name || parsedForm?.name || bdLocal.name || user?.name || 'Seeker',
+            date: cleanDate,
+            time: routeBirthData?.time || routeBirthData?.tob || parsedForm?.time || bdLocal.birth_time || bdLocal.time || user?.timeOfBirth || '12:00',
+            lat: Number(routeBirthData?.lat || parsedForm?.lat || bdLocal.lat || 28.6139),
+            lon: Number(routeBirthData?.lon || parsedForm?.lon || bdLocal.lon || 77.2090),
+            tz_offset: Number(routeBirthData?.tz || parsedForm?.tz || bdLocal.tz_offset || 5.5)
+        };
+    }, [routeBirthData, user]);
+
+    const displayName = birthProfile.name;
+
+    return (
+        <div className="min-h-screen bg-[#faf8f5] text-stone-900 flex flex-col font-sans">
+            <Navigation />
+
+            {/* Royal Hero Header */}
+            <section className="mt-[68px] sm:mt-[76px] bg-gradient-to-b from-[#160d26] via-[#1f1035] to-[#12071f] text-white py-3.5 sm:py-4 px-4 sm:px-6 relative overflow-hidden border-b border-purple-900/40">
+                <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-amber-500/15 via-purple-900/20 to-transparent pointer-events-none" />
+
+                <div className="max-w-6xl mx-auto relative z-10 space-y-1">
+                    <div className="flex items-center gap-2 text-[11px] text-purple-200/80">
+                        <Link to="/kundali-hub" className="hover:text-white transition">Kundali Hub</Link>
+                        <ChevronRight className="w-3 h-3 text-stone-500" />
+                        <span className="text-amber-300 font-semibold">Advanced Nakshatra</span>
+                    </div>
+
+                    <div className="flex flex-col lg:flex-row lg:items-stretch justify-between gap-3">
+                        <div className="space-y-0.5 flex-1 max-w-md flex flex-col justify-center">
+                            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-200 border border-amber-400/30 text-[10px] font-bold uppercase tracking-wider w-fit">
+                                <Star className="w-3 h-3 text-amber-300" />
+                                <span>27 Lunar Mansions &bull; Live Nakshatra Oracle</span>
+                            </div>
+                            <h1 className="text-xl sm:text-2xl font-serif font-black tracking-tight text-white leading-snug">
+                                ⭐ Advanced Nakshatra Oracle
+                            </h1>
+                            <p className="text-[11px] sm:text-xs text-purple-100/85">
+                                Live Nakshatra transit, Zodiac wheel &amp; personalized oracle for <strong className="text-amber-200">{displayName}</strong>
+                            </p>
+                        </div>
+
+                        {/* Center "First Talk Free" Flex CTA -> /live-astrologers */}
+                        <div className="flex items-center justify-center shrink-0">
+                            <Link
+                                to="/live-astrologers"
+                                title="First Talk Free — Connect with Live Astrologer"
+                                className="group inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 via-orange-500 to-amber-500 text-slate-950 font-extrabold shadow-lg shadow-amber-500/25 hover:scale-105 active:scale-95 transition-all duration-300 cursor-pointer border border-yellow-200/90"
+                            >
+                                <div className="w-7 h-7 rounded-full bg-white text-orange-600 flex items-center justify-center shadow-sm shrink-0">
+                                    <PhoneCall className="w-3.5 h-3.5 animate-pulse" />
+                                </div>
+                                <div className="flex flex-col text-left leading-tight">
+                                    <div className="flex items-center gap-1.5">
+                                        <span className="text-xs sm:text-sm font-black uppercase tracking-wide text-slate-950">
+                                            First Talk Free
+                                        </span>
+                                        <span className="text-[9px] bg-red-600 text-white font-black px-1.5 py-0.2 rounded-full uppercase tracking-wider animate-bounce">
+                                            FREE
+                                        </span>
+                                    </div>
+                                    <span className="text-[10px] font-bold text-amber-950 flex items-center gap-1">
+                                        <span>Talk to Live Astrologer</span>
+                                        <ArrowUpRight className="w-3 h-3" />
+                                    </span>
+                                </div>
+                            </Link>
+                        </div>
+
+                        {/* Right Live Astrologer Card (Full Height of Royal Hero Header) */}
+                        <div className="flex items-stretch shrink-0">
+                            <div className="flex items-center gap-3.5 bg-white/10 backdrop-blur-md border border-amber-300/40 rounded-2xl px-4 py-2.5 shadow-xl min-w-[260px] self-stretch">
+                                <div className="relative shrink-0">
+                                    <img
+                                        src={currentAstro.image}
+                                        alt={currentAstro.name}
+                                        onError={(e) => {
+                                            e.currentTarget.onerror = null;
+                                            e.currentTarget.src = '/images/astrologers/ravi-jhangra.jpg';
+                                        }}
+                                        className="w-16 h-16 rounded-xl object-cover border-2 border-amber-300/90 shadow-md"
+                                    />
+                                    <span className="absolute -bottom-1 -right-1 bg-emerald-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded-full border border-slate-900 flex items-center gap-0.5">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                                        LIVE
+                                    </span>
+                                </div>
+                                <div className="min-w-0 flex-1 text-left flex flex-col justify-between h-full py-0.5">
+                                    <div>
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="text-sm font-serif font-bold text-white truncate">{currentAstro.name}</span>
+                                            <span className="text-xs font-bold text-amber-300 shrink-0">★ {currentAstro.rating}</span>
+                                        </div>
+                                        <div className="text-xs text-purple-200/90 truncate max-w-[175px] mt-0.5">
+                                            {currentAstro.specialization}
+                                        </div>
+                                    </div>
+                                    <div className="flex items-center justify-between gap-2 mt-2">
+                                        <span className="text-xs font-extrabold text-amber-200">₹{currentAstro.pricing}/min</span>
+                                        <Link
+                                            to="/booking"
+                                            className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 font-black text-xs hover:scale-105 transition shadow-sm"
+                                        >
+                                            <PhoneCall className="w-3 h-3" />
+                                            <span>Call Now</span>
+                                        </Link>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            {/* Full Advanced Nakshatra Viewer */}
+            <main className="flex-1 w-full">
+                <AdvancedNakshatraViewer birthProfile={birthProfile} />
+            </main>
+        </div>
+    );
+}

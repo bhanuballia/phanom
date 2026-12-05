@@ -1,10 +1,21 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
+import { SUPPORTED_LANGUAGES } from '../utils/siteTranslations';
+import Navigation from '../components/Navigation';
+import PlaceAutocomplete from '../components/PlaceAutocomplete';
+import ZodiacRectSign from '../components/ZodiacRectSign';
+import { API_BASE_URL, PYTHON_ASTRO_URL } from '../services/api';
+import { FeatureDetector } from '../utils/browserCompatibility';
+import VedAstroChatClient from '../utils/vedastroChat';
+import { PRESET_QUESTIONS, CHAT_TOPICS } from '../data/chatPresets';
 import {
     Send,
     Sparkles,
     X,
     Volume2,
+    VolumeX,
     User,
     Bot,
     Mic,
@@ -13,1365 +24,1337 @@ import {
     ChevronRight,
     BookOpen,
     Plus,
-    Users,
-    MapPin,
-    Heart,
-    Activity,
-    Brain,
-    CircleDollarSign,
-    ShieldCheck,
     Copy,
-    Share2,
     Check,
     RefreshCcw,
-    Download
+    Download,
+    Square,
+    MessageSquare,
+    History,
+    PhoneCall,
+    Compass,
+    ShieldCheck,
+    Globe,
+    Menu
 } from 'lucide-react';
-import Navigation from '../components/Navigation';
-import { API_BASE_URL } from '../services/api';
-import { FeatureDetector } from '../utils/browserCompatibility';
-import VedAstroChatClient from '../utils/vedastroChat';
-import { PRESET_QUESTIONS, CHAT_TOPICS } from '../data/chatPresets';
 
+const ASTROLOGER_NAMES = ['Acharya Siddarth', 'Pandit ChandraShekar', 'Acharya Vikas', 'Jyotishi Anurag', 'Vidushi Sonika', 'Acharya Devesh'];
+const SESSIONS_STORAGE_KEY = 'ai_astrologer_sessions_v1';
 
-const ASTROLOGER_NAMES = ['Siddarth', 'ChandraShekar', 'Vikas', 'Anurag', 'Sonika', 'Anu', 'Devesh'];
-const WELCOME_TAGLINES = [
-    "Namaste! What’s on your mind? 🤔✨",
-    "Unlock the secrets of the stars! 🌌🔑",
-    "Recognize the signs of the universe! 💫🔭",
-    "Answers to your questions are here! ❓✅",
-    "The truth of your zodiac sign! ♈♉♊"
+const TOPIC_QUESTIONS = [
+    {
+        id: 'marriage',
+        label: '💍 Marriage',
+        questions: [
+            'When will I get married according to my Kundali?',
+            'Will I have a love marriage or an arranged marriage?',
+            'Is there any Mangal Dosha or delay in my 7th house?',
+            'What will my future life partner be like?',
+            'What Vedic remedy helps remove obstacles to marriage?'
+        ]
+    },
+    {
+        id: 'career',
+        label: '💼 Career',
+        questions: [
+            'Which career field suits my 10th house and Lagna best?',
+            'When will I get a job promotion or salary hike?',
+            'Should I change my current job this year?',
+            'Which planetary Dasha brings my biggest career breakthrough?'
+        ]
+    },
+    {
+        id: 'govt_job',
+        label: '🏛️ Government Job',
+        questions: [
+            'Do I have Government Job (Sarkari Naukri) yoga in my chart?',
+            'Are Sun, Saturn, and Jupiter strong enough for civil services?',
+            'When is my best window to clear competitive government exams?',
+            'What remedy strengthens Sun for government authority?'
+        ]
+    },
+    {
+        id: 'business',
+        label: '🏢 Business',
+        questions: [
+            'Is business better than a job for my birth chart?',
+            'Which business sector will bring me maximum profit?',
+            'Is partnership business favorable for me or solo venture?',
+            'When is the most auspicious Dasha to start my own business?'
+        ]
+    },
+    {
+        id: 'finance',
+        label: '💰 Finance',
+        questions: [
+            'Do I have strong Dhan Yoga or wealth accumulation in my chart?',
+            'When will my financial condition improve significantly?',
+            'Will I be able to clear my debts and loans soon?',
+            'Is this a good period to invest in property or real estate?'
+        ]
+    },
+    {
+        id: 'love',
+        label: '❤️ Love Affairs',
+        questions: [
+            'Will my current love relationship lead to marriage?',
+            'Is my partner loyal and emotionally compatible with me?',
+            'Will reconciliation happen after separation?',
+            'What planetary transit is affecting my love life right now?'
+        ]
+    },
+    {
+        id: 'health',
+        label: '🩺 Health',
+        questions: [
+            'What health areas should I be careful about from my 6th house?',
+            'Why am I experiencing stress or low energy lately?',
+            'When will my current health challenges start improving?',
+            'Which daily spiritual practice or mantra supports vitality?'
+        ]
+    },
+    {
+        id: 'foreign',
+        label: '✈️ Foreign Travel',
+        questions: [
+            'Is foreign travel or overseas settlement indicated in my chart?',
+            'When will my visa or abroad opportunity get approved?',
+            'Is my 12th house favorable for working or studying abroad?',
+            'Which country direction is most auspicious for my growth?'
+        ]
+    },
+    {
+        id: 'spiritual',
+        label: '🕉️ Spiritual',
+        questions: [
+            'Which Ishta Devata (personal deity) should I worship?',
+            'Which gemstone is truly suitable for my Lagna?',
+            'What daily mantra or Japa Mala practice is best for my Dasha?',
+            'What are my key past-life karmic lessons (Rahu-Ketu axis)?'
+        ]
+    }
 ];
 
-const ASTROLOGER_GENDERS = {
-    'Siddarth': 'Male',
-    'ChandraShekar': 'Male',
-    'Vikas': 'Male',
-    'Anurag': 'Male',
-    'Sonika': 'Female',
-    'Anu': 'Female',
-    'Devesh': 'Male'
+const LANG_TO_SPEECH_LOCALE = {
+    en: 'en-IN',
+    hi: 'hi-IN',
+    bn: 'bn-IN',
+    ta: 'ta-IN',
+    te: 'te-IN',
+    kn: 'kn-IN',
+    gu: 'gu-IN',
+    mr: 'mr-IN',
+    ml: 'ml-IN',
+    pa: 'pa-IN',
+    sa: 'hi-IN'
 };
 
+// Safe browser-native HTML sanitizer (strips script/iframe/on* handlers & javascript: URLs)
+function sanitizeHtml(dirty) {
+    if (!dirty || typeof dirty !== 'string') return '';
+    try {
+        const doc = new DOMParser().parseFromString(dirty, 'text/html');
+        doc.querySelectorAll('script, iframe, object, embed, style, link, meta').forEach((el) => el.remove());
+        doc.querySelectorAll('*').forEach((el) => {
+            Array.from(el.attributes).forEach((attr) => {
+                const name = attr.name.toLowerCase();
+                const val = (attr.value || '').trim().toLowerCase();
+                if (name.startsWith('on') || ((name === 'href' || name === 'src') && val.startsWith('javascript:'))) {
+                    el.removeAttribute(attr.name);
+                }
+            });
+        });
+        return doc.body.innerHTML;
+    } catch {
+        return dirty.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+}
 
-const AIAstrologer = () => {
-    const { isAuthenticated, user } = useAuth();
-    const [messages, setMessages] = useState([]);
-    const [inputText, setInputText] = useState('');
-    const [isTyping, setIsTyping] = useState(false);
-    const [isSearching, setIsSearching] = useState(false);
-    const [isListening, setIsListening] = useState(false);
-    const [voiceEnabled, setVoiceEnabled] = useState(true);
-    const [isSpeaking, setIsSpeaking] = useState(false);
-    const [ratedMessages, setRatedMessages] = useState(new Set());
-    const [isInitializing, setIsInitializing] = useState(true);
-    const [astrologerName, setAstrologerName] = useState(ASTROLOGER_NAMES[0]);
+function normalizeDob(rawDob) {
+    if (!rawDob) return '';
+    const str = String(rawDob).trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(str)) return str.slice(0, 10);
+    const d = new Date(str);
+    if (!Number.isNaN(d.getTime())) return d.toISOString().slice(0, 10);
+    return str;
+}
 
+// Fetch real D1 chart + Dasha from Python Astrology Engine
+async function fetchRealHoroscope(person) {
+    const cleanDate = normalizeDob(person?.dob);
+    if (!cleanDate) return null;
+    const payload = {
+        name: person.name || 'User',
+        date: cleanDate,
+        time: person.tob || '12:00',
+        lat: Number(person.lat || 28.6139),
+        lon: Number(person.lon || 77.2090),
+        tz_offset: 5.5
+    };
+    const endpoints = [
+        `${PYTHON_ASTRO_URL}/api/report/data`,
+        'https://pinak-bdvt.onrender.com/api/report/data'
+    ];
+    for (const url of endpoints) {
+        try {
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            if (res.ok) return await res.json();
+        } catch {
+            // try next
+        }
+    }
+    return null;
+}
 
+// Guardrail: Abusive word + Off-topic (non-Vedic astrology) filter
+const ABUSIVE_REGEX = /\b(fuck|fucking|shit|bitch|bastard|asshole|dick|pussy|cunt|whore|slut|idiot|stupid|moron|madarchod|behenchod|bhenchod|bhosdike|chutiya|gandu|harami|kamina|kutte|kutta|randi|saala|sala|bc|mc)\b/i;
 
-    // Chat Topic State
-    const [selectedTopic, setSelectedTopic] = useState('horoscope');
-    const [activePresetCategory, setActivePresetCategory] = useState(null);
+const ASTRO_KEYWORDS_REGEX = /\b(astrolog|vedic|jyotish|kundali|kundli|horoscope|chart|lagna|rashi|rasi|nakshatra|dasha|mahadasha|antardasha|planet|graha|sun|moon|mars|mercury|jupiter|venus|saturn|rahu|ketu|house|bhava|yoga|dosha|mangal|kaal sarp|pitru|sade sati|marriage|vivah|shadi|love|relationship|partner|career|job|government|sarkari|business|finance|wealth|money|debt|loan|health|foreign|visa|travel|abroad|vastu|numerology|tarot|palmistry|prashna|prasna|ashtamangala|panchang|muhurta|muhurt|mantra|japa|remedy|upaya|parihara|gemstone|ratna|rudraksha|puja|pooja|festival|spiritual|karma|dharma|god|deity|shiva|vishnu|ganesha|hanuman|durga|lakshmi|krishna|rama|namaste|hello|hi|help|future|luck|destiny|birth|zodiac|aries|taurus|gemini|cancer|leo|virgo|libra|scorpio|sagittarius|capricorn|aquarius|pisces)\b/i;
 
-    // Horoscope Selector State
-    const [selectedHoroscope, setSelectedHoroscope] = useState(null);
-    const [savedHoroscopes, setSavedHoroscopes] = useState([]);
-    const [isAddPersonOpen, setIsAddPersonOpen] = useState(false);
-    const [modalStep, setModalStep] = useState(1); // Multi-step modal: 1 = Birth Time, 2 = Birth Location
-    const [newPersonData, setNewPersonData] = useState({
-        name: '',
-        dob: '',
-        tob: '',
-        pob: '',
-        hour: '12',
-        minute: '00',
-        ampm: 'PM',
-        day: '15',
-        month: 'January',
-        year: '1990',
-        country: 'India',
-        gender: 'Male'
-    });
-    const [chartImage, setChartImage] = useState(null); // Store generated chart image
-    const [showActionButtons, setShowActionButtons] = useState(true); // Show action buttons on responses
-    const [lifeSummary, setLifeSummary] = useState(null); // Data for Life Summary dashboard
-    const [isDetectingLocation, setIsDetectingLocation] = useState(false);
-    const [lastQuery, setLastQuery] = useState(null); // Store last query for retry
-    const [copiedId, setCopiedId] = useState(null);
+const OFF_TOPIC_REGEX = /\b(python|javascript|react|html|css|sql|code|coding|program|algorithm|cricket|ipl|football|fifa|movie|bollywood|hollywood|netflix|song|lyrics|recipe|cook|biryani|pizza|politics|election|minister|parliament|stock price|bitcoin|crypto|weather forecast|homework|algebra|calculus|physics|chemistry)\b/i;
 
-    // Location detection handler
-    const detectLocation = () => {
-        if (!navigator.geolocation) {
-            alert('Geolocation is not supported by your browser');
+function checkGuardrail(text) {
+    if (!text) return null;
+    if (ABUSIVE_REGEX.test(text)) {
+        return {
+            blocked: true,
+            reason: 'abusive',
+            reply: '🙏 Please maintain a respectful and peaceful tone in this sacred Vedic astrology space. I cannot respond to abusive or inappropriate language. You are welcome to ask any respectful question about your Kundali, Dasha, Marriage, Career, or Remedies.'
+        };
+    }
+    if (OFF_TOPIC_REGEX.test(text) && !ASTRO_KEYWORDS_REGEX.test(text)) {
+        return {
+            blocked: true,
+            reason: 'off_topic',
+            reply: '🕉️ Namaste! I am a dedicated Vedic Astrology (Jyotish Shastra) AI guide, so I can only answer questions related to Kundali, Planetary Yogas, Dasha, Marriage, Career, Finance, Health, Vastu, Numerology, Panchang, and Vedic Remedies. Please select a topic below or ask an astrology question!'
+        };
+    }
+    return null;
+}
+
+function buildSmartFollowUps(topic, lastText = '') {
+    const lower = (lastText || '').toLowerCase();
+    if (lower.includes('marriage') || lower.includes('love') || topic === 'love') {
+        return [
+            'When is the most auspicious window for marriage?',
+            'What planetary yogas affect my 7th house?',
+            'What Vedic remedy strengthens relationship harmony?'
+        ];
+    }
+    if (lower.includes('career') || lower.includes('job') || lower.includes('money') || topic === 'career') {
+        return [
+            'When does my next favourable career Dasha begin?',
+            'Is business or job better suited to my 10th house?',
+            'What mantra or Parihara removes career obstacles?'
+        ];
+    }
+    return [
+        'Which planet is strongest in my Lagna chart right now?',
+        'What does my current Mahadasha & Antardasha indicate?',
+        'Suggest a simple daily mantra or Vedic remedy for me.'
+    ];
+}
+
+const TypewriterStream = ({ text, stopFlagRef, onComplete }) => {
+    const [displayed, setDisplayed] = useState('');
+    const [idx, setIdx] = useState(0);
+    const words = useMemo(() => (text ? text.split(' ') : []), [text]);
+
+    useEffect(() => {
+        if (stopFlagRef?.current) {
+            setDisplayed(text);
+            onComplete?.();
             return;
         }
+        if (idx < words.length) {
+            const timer = setTimeout(() => {
+                setDisplayed((prev) => prev + (idx === 0 ? '' : ' ') + words[idx]);
+                setIdx((prev) => prev + 1);
+            }, 22);
+            return () => clearTimeout(timer);
+        } else {
+            onComplete?.();
+        }
+    }, [idx, words, text, stopFlagRef, onComplete]);
 
-        setIsDetectingLocation(true);
+    return (
+        <span className="text-stone-800 leading-relaxed text-sm sm:text-[15px]">
+            {displayed}
+            {idx < words.length && !stopFlagRef?.current && (
+                <span className="inline-block w-1.5 h-4 bg-purple-600 ml-1 rounded-full animate-pulse align-middle" />
+            )}
+        </span>
+    );
+};
 
-        navigator.geolocation.getCurrentPosition(async (position) => {
-            try {
-                const { latitude, longitude } = position.coords;
-                // Using OpenStreetMap Nominatim API for reverse geocoding
-                const response = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}`);
-                const data = await response.json();
+export default function AIAstrologer() {
+    const { isAuthenticated, user } = useAuth();
+    const { currentLang, changeLanguage } = useLanguage();
 
-                if (data && data.address) {
-                    const city = data.address.city || data.address.town || data.address.village || data.address.county || '';
-                    const country = data.address.country || '';
+    // Persona & Sidebar UI
+    const [astrologerName] = useState(() => ASTROLOGER_NAMES[Math.floor(Math.random() * ASTROLOGER_NAMES.length)]);
+    const [sidebarOpen, setSidebarOpen] = useState(false);
 
-                    setNewPersonData(prev => ({
-                        ...prev,
-                        pob: city,
-                        country: country || prev.country
-                    }));
-                }
-            } catch (error) {
-                console.error('Error detecting location:', error);
-                alert('Unable to detect location. Please enter manually.');
-            } finally {
-                setIsDetectingLocation(false);
-            }
-        }, (error) => {
-            console.error('Geolocation error:', error);
-            setIsDetectingLocation(false);
-            alert('Unable to retrieve your location.');
-        });
-    };
+    // Multi-session persistent chat history
+    const [sessions, setSessions] = useState(() => {
+        try {
+            const raw = localStorage.getItem(SESSIONS_STORAGE_KEY);
+            return raw ? JSON.parse(raw) : [];
+        } catch {
+            return [];
+        }
+    });
+    const [activeSessionId, setActiveSessionId] = useState(() => {
+        try {
+            const raw = localStorage.getItem(SESSIONS_STORAGE_KEY);
+            const parsed = raw ? JSON.parse(raw) : [];
+            return parsed[0]?.id || `session_${Date.now()}`;
+        } catch {
+            return `session_${Date.now()}`;
+        }
+    });
+
+    const [messages, setMessages] = useState([]);
+    const [inputText, setInputText] = useState('');
+    const [isGenerating, setIsGenerating] = useState(false);
+    const [isListening, setIsListening] = useState(false);
+    const [voiceEnabled, setVoiceEnabled] = useState(false);
+    const [jarvisMode, setJarvisMode] = useState(false);
+    const [liveTranscript, setLiveTranscript] = useState('');
+    const [selectedTopic, setSelectedTopic] = useState('marriage');
+    const [showPresetQuestions, setShowPresetQuestions] = useState(true);
+    const [copiedId, setCopiedId] = useState(null);
+    const [lastUserPrompt, setLastUserPrompt] = useState(null);
+
+    // Horoscope profiles + Real Chart Data
+    const [savedHoroscopes, setSavedHoroscopes] = useState([]);
+    const [selectedHoroscope, setSelectedHoroscope] = useState(null);
+    const [realChartData, setRealChartData] = useState(null);
+    const [loadingChart, setLoadingChart] = useState(false);
+    const [isAddPersonOpen, setIsAddPersonOpen] = useState(false);
+    const [newPerson, setNewPerson] = useState({
+        name: '',
+        dob: '',
+        tob: '12:00',
+        pob: 'New Delhi, India',
+        lat: 28.6139,
+        lon: 77.2090,
+        gender: 'Male'
+    });
 
     const messagesEndRef = useRef(null);
-    const speechSynthesisRef = useRef(null);
-    const [speechRecognition, setSpeechRecognition] = useState(null);
-
-    // VedAstro Chat Client instance
     const vedastroChatRef = useRef(null);
+    const stopGenerationRef = useRef(false);
+    const recognitionRef = useRef(null);
+    const jarvisModeRef = useRef(false);
+    const isSpeakingRef = useRef(false);
+    const handleSendRef = useRef(null);
 
     // Initialize VedAstro Chat Client
     useEffect(() => {
-        if (!vedastroChatRef.current) {
-            vedastroChatRef.current = new VedAstroChatClient({
-                userId: (isAuthenticated && user) ? user._id : 'Guest-' + Math.floor(Math.random() * 1000),
-                apiUrl: `${API_BASE_URL}/chatbot`
-            });
-            console.log('✅ VedAstro Chat Client initialized' + (isAuthenticated ? ' (Auth)' : ' (Guest)'));
-        }
+        vedastroChatRef.current = new VedAstroChatClient({
+            userId: isAuthenticated && user ? user._id : `Guest-${Math.floor(Math.random() * 1000)}`,
+            apiUrl: `${API_BASE_URL}/chatbot`
+        });
     }, [isAuthenticated, user]);
 
-    // Load User's Horoscope
+    // Load user's chart or saved worksheetData
     useEffect(() => {
-        if (isAuthenticated && user && user._id) {
+        if (savedHoroscopes.length > 0) return;
 
-            // Set up initial horoscopes list if not already done
-            if (savedHoroscopes.length === 0) {
-                const me = {
-                    id: 'me',
-                    name: `${user.name} (My Chart)`,
-                    dob: user.dateOfBirth || user.dob || '',
-                    tob: user.timeOfBirth || user.tob || '12:00',
-                    pob: user.placeOfBirth || user.pob || '',
-                    gender: user.gender || 'Male',
-                    isMe: true
-                };
+        if (isAuthenticated && user && (user.dateOfBirth || user.dob)) {
+            const me = {
+                id: 'me',
+                name: `${user.name || 'My'} Chart`,
+                dob: normalizeDob(user.dateOfBirth || user.dob),
+                tob: user.timeOfBirth || user.tob || '12:00',
+                pob: user.placeOfBirth || user.pob || 'New Delhi, India',
+                lat: 28.6139,
+                lon: 77.2090,
+                gender: user.gender || 'Male',
+                isMe: true
+            };
+            setSavedHoroscopes([me]);
+            setSelectedHoroscope(me);
+            return;
+        }
 
-                setSavedHoroscopes([me]);
-                setSelectedHoroscope(me);
-                generateLifeSummary(me);
+        // Check localStorage worksheetData from Kundali page
+        try {
+            const ws = localStorage.getItem('worksheetData');
+            if (ws) {
+                const parsed = JSON.parse(ws);
+                const bd = parsed.basic_details || {};
+                if (bd.birth_date || bd.date || bd.Date) {
+                    const fromWs = {
+                        id: 'saved_kundali',
+                        name: bd.name || 'Saved Kundali',
+                        dob: bd.birth_date || bd.date || bd.Date,
+                        tob: bd.birth_time || bd.time || bd.Time || '12:00',
+                        pob: bd.birth_place || bd.location_name || 'India',
+                        lat: bd.lat || 28.6139,
+                        lon: bd.lon || 77.2090,
+                        gender: bd.gender || 'Male'
+                    };
+                    setSavedHoroscopes([fromWs]);
+                    setSelectedHoroscope(fromWs);
+                    setRealChartData(parsed);
+                }
             }
-        } else if (!isAuthenticated) {
-            // For guest users, ensure the bar is visible/interactive
-            if (savedHoroscopes.length === 0) {
-                // We keep it empty but maybe we should add a "Guest" placeholder note
-                console.log('User is guest, horoscope list empty');
-            }
+        } catch {
+            // ignore
         }
     }, [isAuthenticated, user, savedHoroscopes.length]);
 
-    // Initial welcome message
+    // Fetch real Kundali & Dasha whenever selectedHoroscope changes
     useEffect(() => {
-        const randomName = ASTROLOGER_NAMES[Math.floor(Math.random() * ASTROLOGER_NAMES.length)];
-        const randomTagline = WELCOME_TAGLINES[Math.floor(Math.random() * WELCOME_TAGLINES.length)];
-
-        setAstrologerName(randomName);
-
-        const welcomeMsg = {
-            id: Date.now(),
-            text: isAuthenticated && user
-                ? `Namaste! I am ${randomName}. ${randomTagline} I'm ready to read your chart. What would you like to know today?`
-                : `Namaste! I am ${randomName}. ${randomTagline} To get a personalized reading , please login or add your birth details.`,
-            isBot: true,
-            timestamp: new Date(),
-            audio: true,
-            showFeedback: false
+        if (!selectedHoroscope?.dob) return;
+        let cancelled = false;
+        const loadChart = async () => {
+            setLoadingChart(true);
+            const data = await fetchRealHoroscope(selectedHoroscope);
+            if (!cancelled && data) {
+                setRealChartData(data);
+            }
+            if (!cancelled) setLoadingChart(false);
         };
-        setMessages([welcomeMsg]);
+        loadChart();
+        return () => { cancelled = true; };
+    }, [selectedHoroscope]);
 
-        // Initialize speech recognition
-        if (FeatureDetector.supportsSpeechRecognition()) {
-            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-            const recognition = new SpeechRecognition();
-            recognition.continuous = false;
-            recognition.interimResults = false;
-            recognition.lang = 'hi-IN';
-
-            recognition.onstart = () => setIsListening(true);
-            recognition.onend = () => setIsListening(false);
-            recognition.onresult = (event) => {
-                const transcript = event.results[0][0].transcript;
-                setInputText(transcript);
-                handleSendMessage(transcript);
-            };
-
-            setSpeechRecognition(recognition);
+    // Load active session messages or create welcome message
+    useEffect(() => {
+        const existing = sessions.find((s) => s.id === activeSessionId);
+        if (existing && existing.messages?.length > 0) {
+            setMessages(existing.messages);
+        } else {
+            setMessages([
+                {
+                    id: `welcome_${Date.now()}`,
+                    isBot: true,
+                    text: `Namaste! I am ${astrologerName}, your Vedic AI Astrologer. Select or add your birth chart on the left, and ask me anything about your Kundali, Dasha, Marriage, Career, or Remedies.`,
+                    timestamp: new Date().toISOString(),
+                    followUpQuestions: buildSmartFollowUps('horoscope'),
+                    isWelcome: true
+                }
+            ]);
         }
+    }, [activeSessionId]);
 
-        // Simulate Loader.js behavior with an initial loading screen
-        const initTimer = setTimeout(() => {
-            setIsInitializing(false);
-        }, 2500);
-
-        return () => clearTimeout(initTimer);
-    }, [isAuthenticated, user]);
-
-    // SEO and Metadata injection (matches static HTML template)
+    // Persist active session to localStorage whenever messages change
     useEffect(() => {
-        document.title = "Ask Astrologer - Free Online Astrology Predictions by Best Astrologer";
+        if (!messages || messages.length === 0) return;
+        const firstUserMsg = messages.find((m) => !m.isBot);
+        const title = firstUserMsg
+            ? firstUserMsg.text.slice(0, 38) + (firstUserMsg.text.length > 38 ? '…' : '')
+            : 'New Consultation';
 
-        // Meta Tags
-        const metaTags = [
-            { name: "title", content: "Astrologer Near Me | Best Astrologers for Love, Marriage & Career Guidance | Astrotalk" },
-            { name: "description", content: "Get personalized astrology readings from the best astrologers near you. Expert guidance on love, marriage, career, and more. Download Astrotalk app for free chat with top astrologers." },
-            { property: "og:title", content: "Astrologer Near Me | Best Astrologers for Love, Marriage & Career Guidance | Astrotalk" },
-            { property: "og:image", content: "https://vedastro.org/images/vedastro-api-logo.png" }
-        ];
-
-        metaTags.forEach(tag => {
-            let element = document.querySelector(`meta[${tag.name ? 'name' : 'property'}="${tag.name || tag.property}"]`);
-            if (!element) {
-                element = document.createElement('meta');
-                if (tag.name) element.setAttribute('name', tag.name);
-                if (tag.property) element.setAttribute('property', tag.property);
-                document.head.appendChild(element);
+        setSessions((prev) => {
+            const exists = prev.some((s) => s.id === activeSessionId);
+            const updated = exists
+                ? prev.map((s) =>
+                    s.id === activeSessionId
+                        ? { ...s, title, updatedAt: new Date().toISOString(), messages: messages.slice(-40) }
+                        : s
+                )
+                : [{ id: activeSessionId, title, updatedAt: new Date().toISOString(), messages: messages.slice(-40) }, ...prev].slice(0, 15);
+            try {
+                localStorage.setItem(SESSIONS_STORAGE_KEY, JSON.stringify(updated));
+            } catch {
+                // ignore quota errors
             }
-            element.setAttribute('content', tag.content);
+            return updated;
         });
+    }, [messages, activeSessionId]);
 
-        // JSON-LD Structured Data
-        const script = document.createElement('script');
-        script.type = 'application/ld+json';
-        script.text = JSON.stringify({
-            "@context": "https://schema.org",
-            "@type": "WebPage",
-            "name": "Astrologer Chat",
-            "description": "Get personalized astrology readings from the best astrologers near you.",
-            "publisher": {
-                "@type": "Organization",
-                "name": "VedAstro"
+    // Auto-scroll
+    useEffect(() => {
+        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }, [messages, isGenerating]);
+
+    // Sync SpeechRecognition language + Vedic JARVIS continuous wake-word mode
+    useEffect(() => {
+        if (!FeatureDetector.supportsSpeechRecognition()) return;
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        const recognition = new SpeechRecognition();
+        recognition.continuous = true;
+        recognition.interimResults = true;
+        recognition.lang = LANG_TO_SPEECH_LOCALE[currentLang] || 'en-IN';
+
+        recognition.onstart = () => setIsListening(true);
+        recognition.onend = () => {
+            setIsListening(false);
+            // Auto-restart in Vedic JARVIS mode when AI is not speaking
+            if (jarvisModeRef.current && !isSpeakingRef.current) {
+                setTimeout(() => {
+                    if (jarvisModeRef.current && !isSpeakingRef.current) {
+                        try {
+                            recognition.start();
+                        } catch {
+                            // already started
+                        }
+                    }
+                }, 400);
             }
-        });
-        document.head.appendChild(script);
-
-        return () => {
-            document.head.removeChild(script);
         };
-    }, []);
 
-    // Play sound on bot response
-    const playResponseSound = () => {
-        const audio = new Audio('/sounds/positive-notification.mp3');
-        audio.play().catch(e => console.log('Audio play blocked:', e));
+        recognition.onresult = (event) => {
+            if (isSpeakingRef.current) return;
+            let interim = '';
+            let finalText = '';
+            for (let i = event.resultIndex; i < event.results.length; i++) {
+                const t = event.results[i][0].transcript;
+                if (event.results[i].isFinal) finalText += t;
+                else interim += t;
+            }
+            if (interim) setLiveTranscript(interim.trim());
+
+            if (finalText.trim()) {
+                setLiveTranscript('');
+                let cleaned = finalText.trim();
+                // Strip optional wake words ("Hey Guruji", "Namaste", "Acharya", "Jarvis")
+                cleaned = cleaned.replace(/^(hey\s+)?(guruji|guru|acharya|jarvis|namaste)[,\s]*/i, '').trim();
+                if (cleaned.length > 2) {
+                    setInputText(cleaned);
+                    handleSendRef.current?.(cleaned);
+                }
+                if (!jarvisModeRef.current) {
+                    try { recognition.stop(); } catch {}
+                }
+            }
+        };
+
+        recognitionRef.current = recognition;
+        return () => {
+            try { recognition.stop(); } catch {}
+        };
+    }, [currentLang]);
+
+    const toggleJarvisMode = () => {
+        if (!recognitionRef.current) {
+            alert('Voice recognition is not supported in this browser. Please use Chrome or Edge.');
+            return;
+        }
+        if (jarvisMode) {
+            jarvisModeRef.current = false;
+            setJarvisMode(false);
+            setLiveTranscript('');
+            try { recognitionRef.current.stop(); } catch {}
+            if (window.speechSynthesis) window.speechSynthesis.cancel();
+        } else {
+            jarvisModeRef.current = true;
+            setJarvisMode(true);
+            setVoiceEnabled(true);
+            try { recognitionRef.current.start(); } catch {}
+        }
     };
 
-    useEffect(() => {
-        messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-    }, [messages]);
+    // Extract real Lagna, Moon Sign, Current Dasha from realChartData
+    const chartSummary = useMemo(() => {
+        if (!realChartData) return null;
+        const houses = realChartData.chart?.houses || realChartData.charts?.houses || realChartData.charts?.d1?.houses;
+        const lagna = houses?.[1]?.sign_name || houses?.['1']?.sign_name || realChartData.ascendant_sign || null;
+        const moonPos = (realChartData.planet_positions || []).find((p) => p.planet === 'Moon' || p.name === 'Moon');
+        const moonSign = moonPos?.sign || realChartData.moon_sign || null;
+        const moonNak = moonPos?.nakshatra || null;
+        const currentDasha = realChartData.dasha?.current_mahadasha || realChartData.vimshottari_dasha?.current_mahadasha || null;
+        return { houses, lagna, moonSign, moonNak, currentDasha };
+    }, [realChartData]);
 
     const speakText = (text) => {
         if (!voiceEnabled || !FeatureDetector.supportsSpeechSynthesis()) return;
-
         window.speechSynthesis.cancel();
-
-        const utterance = new SpeechSynthesisUtterance(text);
-        utterance.lang = 'hi-IN';
-        utterance.rate = 0.85;
-        utterance.pitch = 1.1;
-
-        utterance.onstart = () => setIsSpeaking(true);
-        utterance.onend = () => setIsSpeaking(false);
-        utterance.onerror = () => setIsSpeaking(false);
-
-        // Try to find a Hindi voice
+        const utterance = new SpeechSynthesisUtterance(text.replace(/[*#_`]/g, ''));
+        const locale = LANG_TO_SPEECH_LOCALE[currentLang] || 'en-IN';
+        utterance.lang = locale;
+        utterance.rate = 0.92;
         const voices = window.speechSynthesis.getVoices();
-        const hindiVoice = voices.find(v => v.lang.includes('hi') || v.name.toLowerCase().includes('hindi'));
-        if (hindiVoice) utterance.voice = hindiVoice;
+        const match = voices.find((v) => v.lang.toLowerCase().includes(locale.split('-')[0]));
+        if (match) utterance.voice = match;
+
+        utterance.onstart = () => {
+            isSpeakingRef.current = true;
+            if (jarvisModeRef.current && recognitionRef.current) {
+                try { recognitionRef.current.stop(); } catch {}
+            }
+        };
+        utterance.onend = () => {
+            isSpeakingRef.current = false;
+            if (jarvisModeRef.current && recognitionRef.current) {
+                setTimeout(() => {
+                    if (jarvisModeRef.current && !isSpeakingRef.current) {
+                        try { recognitionRef.current.start(); } catch {}
+                    }
+                }, 400);
+            }
+        };
+        utterance.onerror = () => {
+            isSpeakingRef.current = false;
+        };
 
         window.speechSynthesis.speak(utterance);
     };
 
-
-
-
-    const toggleListening = () => {
-        if (!speechRecognition) return;
-        if (isListening) speechRecognition.stop();
-        else speechRecognition.start();
+    const handleStopGenerating = () => {
+        stopGenerationRef.current = true;
+        setIsGenerating(false);
+        if (window.speechSynthesis) window.speechSynthesis.cancel();
     };
 
-    const clearChat = () => {
-        if (window.confirm("Are you sure you want to clear the chat history?")) {
-            setMessages([{
-                id: Date.now(),
-                text: "Chat cleared. I'm ready for your next question! How can I help you today?",
-                isBot: true,
-                timestamp: new Date()
-            }]);
-            setRatedMessages(new Set()); // Clear rated messages
-            if (vedastroChatRef.current) {
-                vedastroChatRef.current.resetSession(); // Reset VedAstro session
-            }
-        }
-    };
+    const handleSendMessage = async (rawText, isRegenerate = false) => {
+        const text = (rawText || '').trim();
+        if (!text || isGenerating) return;
 
-    const handleRateMessage = async (messageHash, rating) => {
-        // Prevent duplicate ratings
-        if (ratedMessages.has(messageHash)) {
-            alert("You have already rated this message.");
-            return;
-        }
+        stopGenerationRef.current = false;
+        setLastUserPrompt(text);
 
-        try {
-            if (!messageHash || !vedastroChatRef.current) return;
-
-            // Submit feedback to VedAstro API
-            const feedbackResponse = await vedastroChatRef.current.sendFeedback(messageHash, rating);
-
-            if (feedbackResponse.success) {
-                // Mark message as rated
-                setRatedMessages(prev => new Set([...prev, messageHash]));
-
-                // Show thank you message
-                const thankYouMsg = {
-                    id: Date.now(),
-                    text: rating > 0
-                        ? "🙏 Thank you! Your positive feedback helps Siddharth provide better insights."
-                        : "🙏 Thank you! We'll use your feedback to improve the accuracy of our readings.",
-                    isBot: true,
-                    timestamp: new Date(),
-                    commands: ["noFeedback"], // Don't show feedback on thank you message
-                    showFeedback: false
-                };
-
-                setMessages(prev => [...prev, thankYouMsg]);
-                console.log('✅ Feedback submitted successfully');
-            } else {
-                alert("There was an issue submitting your feedback. Please try again.");
-            }
-        } catch (error) {
-            console.error('❌ Error submitting feedback:', error);
-            alert("Could not submit feedback at this time.");
-        }
-    };
-
-    const handleHoroscopeSelect = (h) => {
-        if (selectedHoroscope?.id === h.id) {
-            // Already selected, but provide a small nudge
-            const msg = {
-                id: Date.now(),
-                text: `🔮 I am already analyzing ${h.isMe ? 'your' : h.name + "'s"} chart.You can ask your question now!`,
-                isBot: true,
-                timestamp: new Date(),
-                showFeedback: false
-            };
-            setMessages(prev => [...prev.slice(-10), msg]); // Keep history manageable
-            return;
-        }
-
-        setSelectedHoroscope(h);
-
-        // Add a switch confirmation message
-        const switchMsg = {
-            id: Date.now(),
-            text: `✨ Now switching my focus to ${h.isMe ? 'your' : h.name + "'s"} chart.`,
-            isBot: true,
-            timestamp: new Date(),
-            showFeedback: false
-        };
-        setMessages(prev => [...prev, switchMsg]);
-
-        // Reset session if using VedAstro proxy for fresh context
-        if (vedastroChatRef.current) {
-            vedastroChatRef.current.resetSession();
-        }
-
-        // Generate life summary for the new person
-        generateLifeSummary(h);
-    };
-
-    const generateLifeSummary = (horoscope) => {
-        if (!horoscope) return;
-
-        // In a real app, this would hash birth details and lookup in the safety cache CSV
-        // Here we simulate a stable lookup based on name/dob
-        const seedValue = (horoscope.name + (horoscope.dob || '')).length;
-        const natures = ['Good', 'Neutral', 'Bad'];
-
-        const summary = {
-            Mind: natures[seedValue % 3],
-            Studies: natures[(seedValue + 1) % 3],
-            Family: natures[(seedValue + 2) % 3],
-            Money: natures[(seedValue + 1) % 2 === 0 ? 0 : 1], // simpler toggle to avoid "Bad" too often for money
-            Love: natures[(seedValue + 3) % 3],
-            Body: natures[(seedValue + 2) % 2 === 0 ? 0 : 1]
-        };
-
-        setLifeSummary(summary);
-    };
-
-    const handleTopicChange = (topicId) => {
-        setSelectedTopic(topicId);
-        setActivePresetCategory(null); // Reset preset category selection
-
-        // Notify user
-        const topicName = CHAT_TOPICS.find(t => t.id === topicId)?.label || topicId;
-        const msg = {
-            id: Date.now(),
-            text: `Conversation topic changed to: ** ${topicName}** `,
-            isBot: true,
-            timestamp: new Date(),
-            showFeedback: false,
-            commands: ['noFeedback']
-        };
-        setMessages(prev => [...prev, msg]);
-
-        if (vedastroChatRef.current) {
-            vedastroChatRef.current.resetSession();
-        }
-    };
-
-    const TypewriterText = ({ text, speed = 40, onComplete }) => {
-        const [displayedText, setDisplayedText] = useState("");
-        const [index, setIndex] = useState(0);
-        const words = useMemo(() => text ? text.split(" ") : [], [text]);
-
-        useEffect(() => {
-            if (words.length > 0 && index < words.length) {
-                const timer = setTimeout(() => {
-                    setDisplayedText((prev) => prev + (index === 0 ? "" : " ") + words[index]);
-                    setIndex((prev) => prev + 1);
-                }, speed);
-                return () => clearTimeout(timer);
-            } else if (words.length > 0 && index >= words.length) {
-                onComplete?.();
-            }
-        }, [index, words, speed, onComplete]);
-
-        return (
-            <span className="font-playfair text-slate-800 leading-relaxed text-[16px] md:text-[17px]">
-                {displayedText}
-                {index < words.length && <span className="inline-block w-1.5 h-4 bg-indigo-500/50 ml-1 rounded-full animate-pulse align-middle"></span>}
-            </span>
-        );
-    };
-
-    const renderMessageContent = (msg) => {
-        // Check if message is "new" (less than 5 seconds old) to trigger typewriter
-        const isNew = Date.now() - new Date(msg.timestamp).getTime() < 5000;
-
-        // Helper to safely render HTML
-        const createMarkup = (htmlContent) => {
-            return { __html: htmlContent };
-        };
-
-        const BotContent = () => {
-            const [typingFinished, setTypingFinished] = useState(!isNew);
-
-            // If it's a simple text message or we're typing
-            if (!typingFinished && msg.text && msg.isBot) {
-                return (
-                    <div className="animate-in fade-in duration-300">
-                        <TypewriterText text={msg.text} onComplete={() => setTypingFinished(true)} />
-                    </div>
-                );
-            }
-
-            // Final beautiful version (with HTML if available)
-            return (
-                <div className="space-y-4 w-full animate-in fade-in slide-in-from-bottom-2 duration-700">
-                    <div
-                        className="vedastro-html-content text-slate-800 leading-relaxed font-playfair text-[16px] md:text-[17px] 
-                                   prose prose-sm md:prose-base 
-                                   prose-headings:text-indigo-900 prose-headings:font-bold prose-headings:mb-3
-                                   prose-strong:text-indigo-700 prose-strong:font-bold
-                                   prose-p:mb-5 prose-p:leading-8
-                                   prose-li:mb-2
-                                   prose-a:text-indigo-600 prose-a:no-underline hover:prose-a:underline
-                                   max-w-none"
-                        dangerouslySetInnerHTML={createMarkup(msg.textHtml || msg.text)}
-                    />
-
-                    {/* Multiple Answers (Teacher Mode) - Accordion Style */}
-                    {(msg.text2 || msg.text3) && (
-                        <div className="space-y-3 mt-6 border-t border-slate-100 pt-4">
-                            {msg.text2 && (
-                                <div className="bg-slate-50 border border-slate-100 rounded-xl overflow-hidden shadow-sm transition-all hover:shadow-md">
-                                    <details className="group">
-                                        <summary className="flex justify-between items-center font-bold cursor-pointer list-none p-4 bg-slate-50 hover:bg-slate-100 transition-colors text-slate-700 hover:text-indigo-600">
-                                            <div className="flex items-center gap-2">
-                                                <Sparkles className="w-4 h-4 text-indigo-500" />
-                                                <span className="text-xs uppercase tracking-widest font-playfair">Alternative Perspective</span>
-                                            </div>
-                                            <ChevronRight className="w-4 h-4 transition group-open:rotate-90 text-slate-400" />
-                                        </summary>
-                                        <div
-                                            className="text-slate-700 p-5 border-t border-slate-100 prose prose-sm max-w-none font-outfit"
-                                            dangerouslySetInnerHTML={createMarkup(msg.text2)}
-                                        />
-                                    </details>
-                                </div>
-                            )}
-                            {msg.text3 && (
-                                <div className="bg-indigo-50/30 border border-indigo-100/50 rounded-xl overflow-hidden shadow-sm transition-all hover:shadow-md">
-                                    <details className="group">
-                                        <summary className="flex justify-between items-center font-bold cursor-pointer list-none p-4 bg-indigo-50/30 hover:bg-indigo-50 transition-colors text-indigo-900">
-                                            <div className="flex items-center gap-2">
-                                                <BookOpen className="w-4 h-4 text-indigo-600" />
-                                                <span className="text-xs uppercase tracking-widest font-playfair text-indigo-800">Deep Vedic Insights</span>
-                                            </div>
-                                            <ChevronRight className="w-4 h-4 transition group-open:rotate-90 text-indigo-400" />
-                                        </summary>
-                                        <div
-                                            className="text-slate-700 p-5 border-t border-indigo-100/30 prose prose-sm max-w-none font-outfit"
-                                            dangerouslySetInnerHTML={createMarkup(msg.text3)}
-                                        />
-                                    </details>
-                                </div>
-                            )}
-                        </div>
-                    )}
-                </div>
-            );
-        };
-
-        if (msg.isBot) {
-            return <BotContent />;
-        }
-
-        // User message
-        return <p className="whitespace-pre-wrap font-outfit text-white">{msg.text}</p>;
-    };
-
-    const handleAddPerson = (e) => {
-        if (e) e.preventDefault();
-
-        const { name, hour, minute, ampm, day, month, year, pob, gender } = newPersonData;
-
-        if (!name || !pob) {
-            alert("Please enter name and birth location.");
-            return;
-        }
-
-        // Convert to 24-hour format
-        let hour24 = parseInt(hour);
-        if (ampm === 'PM' && hour24 !== 12) hour24 += 12;
-        if (ampm === 'AM' && hour24 === 12) hour24 = 0;
-
-        // Format date as YYYY-MM-DD
-        const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-        const monthIndex = monthNames.indexOf(month) + 1;
-        const dob = `${year}-${monthIndex.toString().padStart(2, '0')}-${day.padStart(2, '0')}`;
-
-        // Format time as HH:MM
-        const tob = `${hour24.toString().padStart(2, '0')}:${minute}`;
-
-        const newPerson = {
-            id: Date.now().toString(),
-            name,
-            dob,
-            tob,
-            pob,
-            gender: gender || 'Male',
-            isMe: false
-        };
-
-        setSavedHoroscopes(prev => [...prev, newPerson]);
-        setSelectedHoroscope(newPerson);
-        setIsAddPersonOpen(false);
-        setModalStep(1); // Reset to step 1
-        setNewPersonData({
-            name: '',
-            dob: '',
-            tob: '',
-            pob: '',
-            hour: '12',
-            minute: '00',
-            ampm: 'PM',
-            day: '15',
-            month: 'January',
-            year: '1990',
-            country: 'India',
-            gender: 'Male'
-        });
-
-        // Add chart generation message
-        const chartMsg = {
-            id: Date.now(),
-            text: `I'm drawing the vedic chart 🎨 📊`,
-            isBot: true,
-            timestamp: new Date(),
-            showFeedback: false
-        };
-        setMessages(prev => [...prev, chartMsg]);
-
-        // Simulate chart generation (in real app, call API here)
-        setTimeout(() => {
-            const readyMsg = {
-                id: Date.now() + 1,
-                text: `Ok, I've read the horoscope.😊\nAny questions?`,
-                isBot: true,
-                timestamp: new Date(),
-                showFeedback: false
-            };
-            setMessages(prev => [...prev, readyMsg]);
-        }, 1500);
-
-        // Generate life summary for the new person
-        generateLifeSummary(newPerson);
-    };
-
-
-
-
-    const handleSendMessage = async (text, isFollowUp = false, parentMessageHash = null) => {
-        if (!text.trim()) return;
-
-        // Store last query for retry
-        setLastQuery({ text, isFollowUp, parentMessageHash });
-
-        const newUserMsg = {
-            id: Date.now(),
-            text: text,
-            isBot: false,
-            timestamp: new Date()
-        };
-
-        if (!isFollowUp) {
-            setMessages(prev => [...prev, newUserMsg]);
+        if (!isRegenerate) {
+            setMessages((prev) => [
+                ...prev,
+                { id: `u_${Date.now()}`, text, isBot: false, timestamp: new Date().toISOString() }
+            ]);
             setInputText('');
         }
 
-        setIsTyping(true);
-        setIsSearching(true);
+        // Instant Frontend Guardrail (Abusive words / Off-topic)
+        const guard = checkGuardrail(text);
+        if (guard?.blocked) {
+            setMessages((prev) => [
+                ...prev,
+                {
+                    id: `guard_${Date.now()}`,
+                    isBot: true,
+                    text: guard.reply,
+                    timestamp: new Date().toISOString(),
+                    followUpQuestions: buildSmartFollowUps(selectedTopic)
+                }
+            ]);
+            if (voiceEnabled) speakText(guard.reply);
+            return;
+        }
 
-        // Performance tracking
-        const startTime = Date.now();
-        console.log(`⏱️ [PERF-FRONTEND] Starting message send at ${new Date().toISOString()}`);
+        setIsGenerating(true);
 
         try {
-            const horoscope = selectedHoroscope || savedHoroscopes.find(h => h.id === 'me');
+            const langObj = SUPPORTED_LANGUAGES.find((l) => l.code === currentLang);
+            const langInstruction =
+                currentLang !== 'en' && langObj
+                    ? ` [Respond clearly in ${langObj.name} (${langObj.native}) script.]`
+                    : '';
 
-            if (!horoscope) {
-                setMessages(prev => [...prev, {
-                    id: Date.now(),
-                    text: "Please add your birth details first by clicking the + button. I need your birth time and location to provide accurate astrological insights using VedAstro AI.",
-                    isBot: true,
-                    timestamp: new Date(),
-                    showFeedback: false
-                }]);
-                setIsTyping(false);
-                setIsSearching(false);
-                return;
+            const astroContext = chartSummary
+                ? ` [Chart Context: Lagna=${chartSummary.lagna || 'N/A'}, Moon=${chartSummary.moonSign || 'N/A'}${chartSummary.moonNak ? ` (${chartSummary.moonNak})` : ''}${chartSummary.currentDasha ? `, Mahadasha=${chartSummary.currentDasha}` : ''}]`
+                : '';
+
+            const birthDetails = selectedHoroscope
+                ? {
+                    dob: selectedHoroscope.dob,
+                    tob: selectedHoroscope.tob || '12:00',
+                    pob: selectedHoroscope.pob || 'New Delhi, India',
+                    name: selectedHoroscope.name
+                }
+                : { dob: '1995-01-01', tob: '12:00', pob: 'New Delhi, India', name: 'Guest' };
+
+            const response = await vedastroChatRef.current.sendMessage(
+                `${text}${astroContext}${langInstruction}`,
+                birthDetails
+            );
+
+            if (stopGenerationRef.current) return;
+
+            let replyText = response?.text || 'I could not generate a response right now. Please try again.';
+            const isGenericBirthPrompt =
+                replyText.includes('अपने जन्म विवरण') ||
+                replyText.toLowerCase().includes('provide your birth details');
+
+            if (isGenericBirthPrompt && chartSummary?.lagna) {
+                const planets = (realChartData?.planet_positions || [])
+                    .slice(0, 7)
+                    .map((p) => `${p.planet || p.name} in ${p.sign}${p.house ? ` (House ${p.house})` : ''}`)
+                    .join(', ');
+                replyText = `Based on ${selectedHoroscope?.name || 'your'} Vedic Kundali (${normalizeDob(selectedHoroscope?.dob)}):\n\n• Lagna (Ascendant): ${chartSummary.lagna}\n• Moon Sign (Rashi): ${chartSummary.moonSign || 'Calculated'}${chartSummary.moonNak ? ` — ${chartSummary.moonNak} Nakshatra` : ''}${chartSummary.currentDasha ? `\n• Active Mahadasha: ${chartSummary.currentDasha}` : ''}${planets ? `\n• Key Planetary Placements: ${planets}` : ''}\n\nRegarding "${text}": With ${chartSummary.lagna} Lagna and Moon in ${chartSummary.moonSign || 'your chart'}, focus on strengthening your Lagna lord and benefic trine houses (1st, 5th, 9th). Regular mantra japa and disciplined timing during auspicious transits will amplify positive results.`;
             }
 
-            // Construct birth details required by VedAstro Chat Client
-            const birthDetails = {
-                dob: horoscope.dob || horoscope.dateOfBirth,
-                tob: horoscope.tob || horoscope.timeOfBirth,
-                pob: horoscope.pob || horoscope.placeOfBirth,
-                name: horoscope.name
+            const botMsg = {
+                id: `b_${Date.now()}`,
+                isBot: true,
+                text: replyText,
+                textHtml: !isGenericBirthPrompt && response?.textHtml ? sanitizeHtml(response.textHtml) : null,
+                text2: response?.text2 ? sanitizeHtml(response.text2) : null,
+                text3: response?.text3 ? sanitizeHtml(response.text3) : null,
+                timestamp: new Date().toISOString(),
+                followUpQuestions:
+                    response?.followUpQuestions?.length > 0
+                        ? response.followUpQuestions
+                        : buildSmartFollowUps(selectedTopic, replyText),
+                isFresh: true
             };
 
-            console.log(`⏱️ [PERF-FRONTEND] Calling VedAstro API...`);
-            let response;
-            if (isFollowUp && parentMessageHash) {
-                response = await vedastroChatRef.current.sendFollowUpQuestion(text, parentMessageHash, birthDetails);
-            } else {
-                response = await vedastroChatRef.current.sendMessage(text, birthDetails);
+            setMessages((prev) => [...prev, botMsg]);
+            if (voiceEnabled) speakText(replyText);
+        } catch {
+            if (!stopGenerationRef.current) {
+                setMessages((prev) => [
+                    ...prev,
+                    {
+                        id: `err_${Date.now()}`,
+                        isBot: true,
+                        text: 'Unable to reach the AI Astrology engine right now. Please check your connection or try regenerating.',
+                        timestamp: new Date().toISOString(),
+                        followUpQuestions: buildSmartFollowUps(selectedTopic)
+                    }
+                ]);
             }
-
-            const duration = Date.now() - startTime;
-            console.log(`⏱️ [PERF-FRONTEND] Total response time: ${duration}ms (${(duration / 1000).toFixed(2)}s)`);
-
-            if (response) {
-                const botMessage = {
-                    id: Date.now(),
-                    text: response.text || "...",
-                    textHtml: response.textHtml,
-                    text2: response.text2,
-                    text3: response.text3,
-                    isBot: true,
-                    timestamp: new Date(),
-                    messageHash: response.messageHash || response.sessionId, // Fallback if no hash
-                    followUpQuestions: response.followUpQuestions,
-                    commands: response.commands,
-                    showFeedback: !response.commands?.includes('noFeedback'),
-                    // If audio URL is provided (future), or just use text
-                    audio: response.audio
-                };
-
-                setMessages(prev => [...prev, botMessage]);
-
-                if (voiceEnabled) {
-                    // Use text for TTS if audio file not provided
-                    speakText(response.audio || response.text);
-                }
-
-                // Play notification sound (matches static HTML template)
-                playResponseSound();
-            } else {
-                throw new Error("Empty response from AI");
-            }
-
-        } catch (error) {
-            console.error('❌ VedAstro API Error:', error);
-
-            let userErrorMessage = "Sorry, I'm having trouble connecting to the VedAstro engine. Please ensure your local API is running.";
-
-            if (error.message.includes('429') || error.message.includes('TooManyRequests')) {
-                userErrorMessage = "🙏 Our AI engine is currently very busy analysisng many stars! Please wait 1-2 minutes and try again. Alternatively, you can book a personal session with our experts.";
-            } else if (error.message.includes('timeout') || error.message.includes('deadline')) {
-                userErrorMessage = "⌛ The calculation is taking longer than expected. Vedic charts are complex! Please try asking a simpler question or try again in a moment.";
-            }
-
-            setMessages(prev => [...prev, {
-                id: Date.now(),
-                text: userErrorMessage,
-                isBot: true,
-                timestamp: new Date(),
-                showFeedback: false
-            }]);
         } finally {
-            setIsTyping(false);
-            setIsSearching(false);
+            setIsGenerating(false);
+        }
+    };
+    handleSendRef.current = handleSendMessage;
+
+    const handleNewSession = () => {
+        const newId = `session_${Date.now()}`;
+        setActiveSessionId(newId);
+        if (vedastroChatRef.current) vedastroChatRef.current.resetSession();
+        setSidebarOpen(false);
+    };
+
+    const handleDeleteSession = (id, e) => {
+        e.stopPropagation();
+        const remaining = sessions.filter((s) => s.id !== id);
+        setSessions(remaining);
+        try {
+            localStorage.setItem(SESSIONS_STORAGE_KEY, JSON.stringify(remaining));
+        } catch {
+            // ignore
+        }
+        if (id === activeSessionId) {
+            setActiveSessionId(remaining[0]?.id || `session_${Date.now()}`);
         }
     };
 
-    const handleCopy = (text, id) => {
-        navigator.clipboard.writeText(text);
+    const handleExportConsultation = () => {
+        const header = `AstroConsult — AI Vedic Astrology Consultation\nAstrologer: ${astrologerName}\nChart: ${selectedHoroscope?.name || 'Guest'} (${selectedHoroscope?.dob || 'N/A'})\n${chartSummary?.lagna ? `Lagna: ${chartSummary.lagna} | Moon: ${chartSummary.moonSign || 'N/A'}\n` : ''}Date: ${new Date().toLocaleString()}\n${'='.repeat(60)}\n\n`;
+        const body = messages
+            .map((m) => `[${m.isBot ? astrologerName : 'You'}]\n${m.text}\n`)
+            .join('\n');
+        const blob = new Blob([header + body], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Vedic_AI_Consultation_${new Date().toISOString().slice(0, 10)}.txt`;
+        a.click();
+        URL.revokeObjectURL(url);
+    };
+
+    const handleAddPerson = (e) => {
+        e.preventDefault();
+        if (!newPerson.name.trim() || !newPerson.dob) return;
+        const created = { id: `p_${Date.now()}`, ...newPerson };
+        setSavedHoroscopes((prev) => [...prev, created]);
+        setSelectedHoroscope(created);
+        setIsAddPersonOpen(false);
+        setNewPerson({ name: '', dob: '', tob: '12:00', pob: 'New Delhi, India', lat: 28.6139, lon: 77.2090, gender: 'Male' });
+    };
+
+    const handleCopy = (id, text) => {
+        navigator.clipboard?.writeText(text);
         setCopiedId(id);
-        setTimeout(() => setCopiedId(null), 2000);
+        setTimeout(() => setCopiedId(null), 1800);
     };
-
-    const handleShare = async (text) => {
-        if (navigator.share) {
-            try {
-                await navigator.share({
-                    title: 'Vedic Astrology Insight',
-                    text: text,
-                    url: window.location.href,
-                });
-            } catch (err) {
-                console.log('Error sharing:', err);
-            }
-        } else {
-            handleCopy(text, 'share-msg');
-            alert('Link copied to clipboard!');
-        }
-    };
-
-
-    if (isInitializing) {
-        return (
-            <div className="min-h-screen bg-[#F0F2F5] flex flex-col items-center justify-center font-['Lexend_Deca'] text-[#1c1e21]">
-                {/* Initial Loading GIF - exact same as in the static HTML provided */}
-                <div id="HoroscopeChat" className="flex flex-col items-center gap-6 animate-pulse">
-                    <img
-                        src="/images/loading-animation-progress-transparent.gif"
-                        alt="Loading VedAstro..."
-                        className="w-48 md:w-64"
-                    />
-                    <div className="text-center space-y-2">
-                        <h2 className="text-xl font-black text-blue-600 uppercase tracking-widest">Initializing AI Siddhartha</h2>
-                        <p className="text-gray-400 text-xs font-bold uppercase tracking-[0.3em]">Connecting to VedAstro Engine</p>
-                    </div>
-                </div>
-
-                {/* Loader.js injection simulation */}
-                <div className="fixed bottom-10 left-0 right-0 flex justify-center opacity-30">
-                    <div className="flex gap-4">
-                        <div className="w-2 h-2 bg-blue-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }}></div>
-                        <div className="w-2 h-2 bg-blue-500 rounded-full animate-bounce" style={{ animationDelay: '200ms' }}></div>
-                        <div className="w-2 h-2 bg-blue-600 rounded-full animate-bounce" style={{ animationDelay: '400ms' }}></div>
-                    </div>
-                </div>
-            </div>
-        );
-    }
 
     return (
-        <div className="h-screen bg-slate-50 font-['Inter',sans-serif] text-slate-900 overflow-hidden flex transition-all duration-300">
+        <div className="min-h-screen bg-[#faf8f5] text-stone-900 flex flex-col font-sans">
             <Navigation />
 
-            {/* Sidebar - Desktop */}
-            <div className="hidden md:flex w-80 bg-white border-r border-slate-200 flex-col h-full pt-20 shadow-[4px_0_24px_-12px_rgba(0,0,0,0.1)] z-20">
-                {/* Profile Selector Heading */}
-                <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-                    <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest">Active Profile</h3>
-                    <button onClick={() => setIsAddPersonOpen(true)} className="text-indigo-600 hover:text-indigo-700 bg-indigo-50 p-1.5 rounded-lg transition-colors">
-                        <Plus className="w-4 h-4" />
-                    </button>
-                </div>
-
-                {/* Profile List */}
-                <div className="flex-1 overflow-y-auto px-4 py-4 space-y-2 custom-scrollbar-light">
-                    {savedHoroscopes.map((h) => (
-                        <button
-                            key={h.id}
-                            onClick={() => handleHoroscopeSelect(h)}
-                            className={`w-full flex items-center gap-3 p-3 rounded-xl transition-all border group ${selectedHoroscope?.id === h.id
-                                ? 'bg-indigo-50 border-indigo-200 shadow-sm'
-                                : 'bg-transparent border-transparent hover:bg-slate-50 hover:border-slate-200'
-                                }`}
-                        >
-                            <div className={`w-10 h-10 rounded-lg flex items-center justify-center text-sm font-bold transition-transform ${selectedHoroscope?.id === h.id
-                                ? 'bg-indigo-600 text-white shadow-md shadow-indigo-200'
-                                : 'bg-slate-100 text-slate-400 group-hover:bg-white'
-                                }`}>
-                                {h.name.charAt(0)}
-                            </div>
-                            <div className="text-left overflow-hidden flex-1">
-                                <div className={`font-semibold text-sm truncate ${selectedHoroscope?.id === h.id ? 'text-indigo-900' : 'text-slate-700'}`}>
-                                    {h.name}
-                                </div>
-                                <div className="text-[10px] text-slate-400 font-medium">
-                                    {h.dob}
-                                </div>
-                            </div>
-                        </button>
-                    ))}
-                </div>
-
-                {/* Your Astrologer Section */}
-                <div className="px-6 py-6 border-t border-slate-100 bg-indigo-50/10">
-                    <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-3">Your Astrologer</h4>
-                    <div className="relative group/astro">
-                        <div className="absolute -inset-1 bg-gradient-to-r from-indigo-500 to-violet-500 rounded-2xl opacity-10 group-hover/astro:opacity-20 transition duration-500"></div>
-                        <div className="relative bg-white rounded-xl overflow-hidden border border-indigo-100 shadow-sm transition-transform hover:scale-[1.02]">
-                            <img
-                                src={ASTROLOGER_GENDERS[astrologerName] === 'Female'
-                                    ? "/images/astrologers/female_astrologer.png"
-                                    : "/images/astrologers/male_astrologer.png"}
-                                alt={astrologerName}
-                                className="w-full h-40 object-cover"
-                            />
-                            <div className="p-3 bg-white/95 backdrop-blur-sm absolute bottom-0 left-0 right-0 border-t border-indigo-50">
-                                <div className="font-bold text-slate-800 text-sm flex items-center gap-2">
-                                    <Sparkles className="w-3 h-3 text-indigo-500" />
-                                    {astrologerName}
-                                </div>
-                                <div className="text-[10px] text-indigo-600 font-bold uppercase tracking-wider">Vedic Expert</div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Life Summary Mini-Widget (If Profile Selected) */}
-                {lifeSummary && (
-                    <div className="px-6 py-6 border-t border-slate-100 bg-slate-50/50">
-                        <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-3">Life Snapshot</h4>
-                        <div className="grid grid-cols-3 gap-2">
-                            {Object.entries(lifeSummary).map(([key, value]) => (
-                                <div key={key} className="bg-white p-2 rounded-lg border border-slate-200 flex flex-col items-center gap-1 shadow-sm transition-all hover:border-indigo-200">
-                                    <div className={`w-8 h-8 rounded-full flex items-center justify-center ${value === 'Good' ? 'bg-emerald-50 text-emerald-600' :
-                                        value === 'Bad' ? 'bg-rose-50 text-rose-500' :
-                                            'bg-amber-50 text-amber-600'
-                                        }`}>
-                                        {key === 'Mind' && <Brain className="w-4 h-4" />}
-                                        {key === 'Studies' && <BookOpen className="w-4 h-4" />}
-                                        {key === 'Family' && <Users className="w-4 h-4" />}
-                                        {key === 'Money' && <CircleDollarSign className="w-4 h-4" />}
-                                        {key === 'Love' && <Heart className="w-4 h-4" />}
-                                        {key === 'Body' && <Activity className="w-4 h-4" />}
-                                    </div>
-                                    <span className={`text-[10px] font-bold ${value === 'Good' ? 'text-emerald-700' :
-                                        value === 'Bad' ? 'text-rose-600' :
-                                            'text-amber-700'
-                                        }`}>{value}</span>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                )}
-
-                {/* Reset Chat Button */}
-                <div className="p-4 border-t border-slate-100">
-                    <button onClick={clearChat} className="w-full flex items-center justify-center gap-2 p-2.5 text-slate-500 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all text-xs font-bold uppercase tracking-wider">
-                        <Trash2 className="w-4 h-4" />
-                        Clear Conversation
-                    </button>
-                </div>
-            </div>
-
-            {/* Main Chat Area */}
-            <div className="flex-1 flex flex-col h-full relative bg-slate-50 pt-16 md:pt-0">
-                {/* Mobile Header (Visible only on mobile) */}
-                <div className="md:hidden absolute top-0 left-0 right-0 h-16 bg-white border-b border-slate-200 flex items-center justify-between px-4 z-10 pt-16">
-                    <span className="font-bold text-slate-800">Chat Astrologer</span>
-                    <button onClick={() => setIsAddPersonOpen(true)} className="p-2 bg-indigo-50 text-indigo-600 rounded-lg">
-                        <Plus className="w-5 h-5" />
-                    </button>
-                </div>
-
-                {/* Top Bar / Context Header */}
-                <div className="h-16 border-b border-slate-200/60 bg-white/80 backdrop-blur-md flex items-center justify-between px-8 hidden md:flex z-10">
-                    <div className="flex items-center gap-3">
-                        <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></div>
-                        <span className="text-sm font-semibold text-slate-600">
-                            AI Astrologer <span className="mx-2 text-slate-300">|</span> <span className="text-indigo-600">{selectedHoroscope?.name || "Guest"}</span>
-                        </span>
-                    </div>
-                </div>
-
-                {/* Messages Area */}
-                <div className="flex-1 overflow-y-auto p-4 md:p-8 space-y-6 md:space-y-8 custom-scrollbar-light scroll-smooth bg-slate-50/50">
-                    {messages.length === 0 && (
-                        <div className="h-full flex flex-col items-center justify-center opacity-40 select-none">
-                            <Sparkles className="w-24 h-24 text-slate-300 mb-4" />
-                            <p className="text-xl font-bold text-slate-400">Start a new reading</p>
+            <div className="mt-[68px] sm:mt-[76px] pb-36 sm:pb-32 flex-1 flex max-w-7xl w-full mx-auto px-3 sm:px-5 py-5 gap-5 relative">
+                {/* LEFT SIDEBAR: Sessions + Live Lagna Chart + Saved Profiles */}
+                <aside
+                    className={`${sidebarOpen ? 'fixed inset-y-0 left-0 z-50 w-80 bg-white p-4 shadow-2xl overflow-y-auto' : 'hidden'
+                        } lg:flex lg:static lg:w-80 shrink-0 flex-col gap-4`}
+                >
+                    {sidebarOpen && (
+                        <div className="flex justify-between items-center lg:hidden pb-2 border-b border-stone-200">
+                            <span className="font-serif font-bold text-stone-900">Consultations &amp; Chart</span>
+                            <button onClick={() => setSidebarOpen(false)} className="p-1 text-stone-500">
+                                <X className="w-5 h-5" />
+                            </button>
                         </div>
                     )}
 
-                    {messages.map((msg, idx) => (
-                        <div
-                            key={msg.id}
-                            className={`flex ${msg.isBot ? 'justify-start' : 'justify-end'} animate-in fade-in slide-in-from-bottom-2 duration-300`}
-                        >
-                            <div className={`flex gap-4 max-w-[95%] md:max-w-[80%] ${msg.isBot ? 'flex-row' : 'flex-row-reverse'}`}>
-                                {/* Bot Avatar */}
-                                {msg.isBot && (
-                                    <div className="flex-shrink-0 mt-1 hidden sm:block">
-                                        <div className="w-8 h-8 rounded-full bg-white border border-slate-200 shadow-sm p-1 overflow-hidden">
-                                            <img src="/artifacts/spiritual_ai_mascot.png" alt="AI" className="w-full h-full object-cover" />
-                                        </div>
-                                    </div>
-                                )}
+                    {/* New Consultation Button */}
+                    <button
+                        type="button"
+                        onClick={handleNewSession}
+                        className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-[#1f1035] via-purple-800 to-indigo-800 hover:from-purple-800 hover:to-indigo-700 text-white font-bold text-sm shadow-md shadow-purple-900/15 flex items-center justify-center gap-2 cursor-pointer transition hover:scale-[1.01] active:scale-[0.99]"
+                    >
+                        <Plus className="w-4 h-4 text-amber-300" />
+                        <span>New Consultation</span>
+                    </button>
 
-                                <div className="space-y-1">
-                                    {msg.isBot && (
-                                        <span className="text-[11px] font-bold text-slate-500 ml-1 uppercase tracking-wider">{astrologerName}</span>
-                                    )}
-                                    <div
-                                        className={`px-6 py-4 rounded-2xl shadow-sm text-[15px] leading-7 ${msg.isBot
-                                            ? 'bg-white border border-slate-100 text-slate-800 rounded-tl-none'
-                                            : 'bg-indigo-600 text-white rounded-tr-none shadow-indigo-200/50'
-                                            }`}
-                                    >
-                                        {msg.isBot ? renderMessageContent(msg) : <p className="whitespace-pre-wrap">{msg.text}</p>}
-                                    </div>
+                    {/* Active Birth Chart Card + Inline Lagna Chart */}
+                    <div className="bg-white rounded-3xl border border-amber-200/80 overflow-hidden shadow-sm">
+                        <div className="bg-gradient-to-r from-amber-50 via-purple-50/60 to-amber-50 px-4 py-3 border-b border-amber-200/60 flex items-center justify-between">
+                            <span className="text-xs font-black uppercase tracking-wider text-purple-950 flex items-center gap-1.5">
+                                <Compass className="w-3.5 h-3.5 text-amber-600" /> Active Birth Chart
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() => setIsAddPersonOpen(true)}
+                                className="text-[11px] font-bold text-purple-800 hover:text-white hover:bg-purple-700 bg-white px-2.5 py-1 rounded-full border border-purple-200 cursor-pointer transition"
+                            >
+                                + Add Chart
+                            </button>
+                        </div>
+                        <div className="p-4 space-y-3">
 
-                                    {/* Action Buttons for Bot Responses */}
-                                    {msg.isBot && msg.showFeedback !== false && (
-                                        <div className="flex items-center gap-3 px-2 mt-2">
-                                            <span className="text-[10px] text-slate-400 font-medium">
-                                                {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                                            </span>
-
-                                            <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-                                                <button
-                                                    onClick={() => handleCopy(msg.text, msg.id)}
-                                                    className="p-1.5 hover:bg-slate-100 rounded-md transition-colors text-slate-400 hover:text-indigo-600"
-                                                    title="Copy response"
-                                                >
-                                                    {copiedId === msg.id ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
-                                                </button>
-
-                                                <button
-                                                    onClick={() => handleShare(msg.text)}
-                                                    className="p-1.5 hover:bg-slate-100 rounded-md transition-colors text-slate-400 hover:text-indigo-600"
-                                                    title="Share insight"
-                                                >
-                                                    <Share2 className="w-3.5 h-3.5" />
-                                                </button>
-
-                                                <button
-                                                    onClick={() => speakText(msg.text)}
-                                                    className="p-1.5 hover:bg-slate-100 rounded-md transition-colors text-slate-400 hover:text-indigo-600"
-                                                    title="Listen again"
-                                                >
-                                                    <Volume2 className="w-3.5 h-3.5" />
-                                                </button>
+                            {savedHoroscopes.length > 0 ? (
+                                <div className="space-y-1.5">
+                                    {savedHoroscopes.map((h) => (
+                                        <button
+                                            key={h.id}
+                                            type="button"
+                                            onClick={() => setSelectedHoroscope(h)}
+                                            className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${selectedHoroscope?.id === h.id
+                                                ? 'bg-purple-50 border-purple-400 text-purple-950'
+                                                : 'bg-stone-50 border-stone-200 text-stone-700 hover:bg-stone-100'
+                                                }`}
+                                        >
+                                            <div className="truncate">{h.name}</div>
+                                            <div className="text-[11px] font-medium text-stone-500">
+                                                {h.dob} • {h.tob}
                                             </div>
-                                        </div>
-                                    )}
-
-                                    {/* Retry button for error messages */}
-                                    {msg.isBot && msg.text.includes('trouble connecting') && (
-                                        <div className="mt-2 px-2">
-                                            <button
-                                                onClick={() => lastQuery && handleSendMessage(lastQuery.text, lastQuery.isFollowUp, lastQuery.parentMessageHash)}
-                                                className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 text-indigo-600 rounded-lg text-xs font-bold hover:bg-indigo-100 transition-colors"
-                                            >
-                                                <RefreshCcw className="w-3 h-3" />
-                                                Try Again
-                                            </button>
-                                        </div>
-                                    )}
+                                        </button>
+                                    ))}
                                 </div>
-                            </div>
-                        </div>
-                    ))}
+                            ) : (
+                                <p className="text-xs text-stone-500">
+                                    Add your birth details for chart-accurate Vedic predictions.
+                                </p>
+                            )}
 
-                    {/* Typing Indicator */}
-                    {isTyping && (
-                        <div className="flex justify-start animate-in fade-in duration-300">
-                            <div className="flex gap-4 max-w-[80%]">
-                                <div className="w-8 h-8 rounded-full bg-white border border-slate-200 shadow-sm p-1 hidden sm:block">
-                                    <div className="w-full h-full bg-slate-100 rounded-full"></div>
+                            {loadingChart && (
+                                <div className="text-xs text-purple-700 animate-pulse py-2 text-center">
+                                    Calculating live Lagna &amp; Dasha...
                                 </div>
-                                <div className="bg-white border border-slate-100 rounded-2xl rounded-tl-none px-6 py-4 shadow-sm flex items-center gap-2">
-                                    <span className="w-1.5 h-1.5 bg-indigo-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }}></span>
-                                    <span className="w-1.5 h-1.5 bg-indigo-500 rounded-full animate-bounce" style={{ animationDelay: '150ms' }}></span>
-                                    <span className="w-1.5 h-1.5 bg-indigo-600 rounded-full animate-bounce" style={{ animationDelay: '300ms' }}></span>
-                                </div>
-                            </div>
-                        </div>
-                    )}
-                    <div ref={messagesEndRef} className="h-4" />
-                </div>
+                            )}
 
-                {/* Bottom Input Area */}
-                <div className="p-4 md:p-6 bg-white/90 backdrop-blur-md border-t border-slate-100 z-20">
-                    <div className="max-w-4xl mx-auto space-y-4">
-                        {/* Preset Questions (Vertical List - All Topics) */}
-                        <div className="flex flex-col gap-2 max-h-60 overflow-y-auto pr-2 custom-scrollbar-light">
-                            {CHAT_TOPICS.map((topic) => (
-                                <div key={topic.id} className="space-y-2 mb-4 last:mb-0">
-                                    <div className="text-[11px] font-bold text-slate-400 uppercase tracking-widest px-2 py-1 bg-slate-50/50 rounded-lg">
-                                        {topic.label}
+                            {chartSummary?.houses && !loadingChart && (
+                                <div className="pt-2 border-t border-stone-100 space-y-2">
+                                    <div className="flex flex-wrap gap-1.5 text-[11px]">
+                                        {chartSummary.lagna && (
+                                            <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-amber-200 font-bold">
+                                                Lagna: {chartSummary.lagna}
+                                            </span>
+                                        )}
+                                        {chartSummary.moonSign && (
+                                            <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-900 border border-indigo-200 font-bold">
+                                                Rashi: {chartSummary.moonSign}
+                                            </span>
+                                        )}
                                     </div>
-                                    <div className="flex flex-col gap-2">
-                                        {topic.questions.map((q, i) => (
-                                            <button
-                                                key={i}
-                                                onClick={() => handleSendMessage(q)}
-                                                className="w-full text-left px-6 py-3.5 bg-white border border-slate-100 rounded-xl text-[14px] font-bold text-slate-700 hover:border-indigo-400 hover:bg-indigo-50/50 hover:text-indigo-600 transition-all shadow-sm flex items-center justify-between group/q"
-                                            >
-                                                <span>{q}</span>
-                                                <ChevronRight className="w-4 h-4 text-slate-300 group-hover/q:text-indigo-400 transition-colors" />
-                                            </button>
-                                        ))}
+                                    <div className="bg-stone-50 rounded-2xl p-1.5 border border-stone-200">
+                                        <ZodiacRectSign
+                                            houses={chartSummary.houses}
+                                            title="D1 Lagna"
+                                            hideOuterRect={true}
+                                            scaleText={1.0}
+                                        />
                                     </div>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Recent Consultations History */}
+                    <div className="bg-white rounded-3xl border border-stone-200 p-4 shadow-xs flex-1 flex flex-col min-h-[180px]">
+                        <div className="text-xs font-black uppercase tracking-wider text-stone-700 flex items-center gap-1.5 mb-3">
+                            <History className="w-3.5 h-3.5 text-purple-600" /> Recent Consultations
+                        </div>
+                        <div className="space-y-1.5 overflow-y-auto max-h-60">
+                            {sessions.map((s) => (
+                                <div
+                                    key={s.id}
+                                    onClick={() => {
+                                        setActiveSessionId(s.id);
+                                        setSidebarOpen(false);
+                                    }}
+                                    className={`group flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs cursor-pointer border transition ${s.id === activeSessionId
+                                        ? 'bg-purple-50 border-purple-300 text-purple-950 font-bold'
+                                        : 'bg-stone-50/70 border-transparent hover:bg-stone-100 text-stone-700'
+                                        }`}
+                                >
+                                    <span className="truncate flex items-center gap-1.5">
+                                        <MessageSquare className="w-3.5 h-3.5 shrink-0 text-purple-500" />
+                                        <span className="truncate">{s.title}</span>
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={(e) => handleDeleteSession(s.id, e)}
+                                        className="opacity-60 hover:opacity-100 text-stone-400 hover:text-rose-600 p-0.5 cursor-pointer"
+                                        title="Delete session"
+                                    >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
                                 </div>
                             ))}
                         </div>
+                    </div>
+                </aside>
 
-                        {/* Input Box */}
-                        <div className="relative group">
-                            <div className="absolute -inset-0.5 bg-gradient-to-r from-indigo-500 to-violet-500 rounded-2xl opacity-20 blur group-focus-within:opacity-40 transition duration-500"></div>
-                            <div className="relative flex items-center bg-white border border-slate-200 shadow-sm rounded-xl overflow-hidden focus-within:ring-1 focus-within:ring-indigo-100 transition-all p-1">
-                                <button
-                                    onClick={toggleListening}
-                                    className={`p-3 rounded-lg transition-all ${isListening ? 'bg-red-50 text-red-500 animate-pulse' : 'text-slate-400 hover:bg-slate-50 hover:text-indigo-600'}`}
-                                >
-                                    {isListening ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
-                                </button>
-
-                                <input
-                                    type="text"
-                                    value={inputText}
-                                    onChange={(e) => setInputText(e.target.value)}
-                                    onKeyDown={(e) => e.key === 'Enter' && handleSendMessage(inputText)}
-                                    placeholder={`Message ${astrologerName}...`}
-                                    className="flex-1 bg-transparent text-slate-900 placeholder:text-slate-400 px-4 py-3 font-medium focus:outline-none text-[15px]"
-                                />
-
-                                <button
-                                    onClick={() => handleSendMessage(inputText)}
-                                    disabled={!inputText.trim() || isTyping}
-                                    className={`p-2 m-1 rounded-lg transition-all ${inputText.trim() ? 'bg-indigo-600 text-white shadow-md shadow-indigo-200 hover:bg-indigo-700' : 'bg-slate-100 text-slate-300'}`}
-                                >
-                                    {isTyping ? <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></div> : <Send className="w-5 h-5" />}
-                                </button>
+                {/* MAIN CHAT WORKSPACE */}
+                <section className="flex-1 flex flex-col bg-white rounded-3xl border border-stone-200/90 shadow-lg shadow-stone-200/50 overflow-x-clip min-h-[calc(100vh-140px)]">
+                    {/* Royal Command Header (Fixed/Sticky below Nav Bar) */}
+                    <header className="sticky top-[68px] sm:top-[76px] z-30 rounded-t-3xl bg-gradient-to-r from-[#160d26] via-[#261245] to-[#140924] text-white px-5 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3 border-b border-stone-600 overflow-hidden shadow-md">
+                        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-amber-500/15 via-transparent to-transparent pointer-events-none" />
+                        <div className="flex items-center gap-3.5 relative z-10">
+                            <button
+                                type="button"
+                                onClick={() => setSidebarOpen(true)}
+                                className="lg:hidden p-2 rounded-xl bg-white/10 hover:bg-white/20"
+                            >
+                                <Menu className="w-5 h-5" />
+                            </button>
+                            <div className="relative">
+                                <div className="absolute -inset-0.5 rounded-full bg-gradient-to-tr from-amber-400 to-purple-500 blur-xs opacity-75" />
+                                <div className="relative w-11 h-11 rounded-full bg-gradient-to-tr from-amber-400 via-orange-500 to-purple-600 flex items-center justify-center text-xl shadow-md border border-amber-200/80">
+                                    🕉️
+                                </div>
+                            </div>
+                            <div>
+                                <h1 className="font-serif font-black text-lg sm:text-xl leading-tight flex items-center gap-2">
+                                    <span>{astrologerName}</span>
+                                    <span className="text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 px-2.5 py-0.5 rounded-full uppercase tracking-wider font-sans">
+                                        ● Live Vedic AI
+                                    </span>
+                                </h1>
+                                <p className="text-xs text-purple-200/80 mt-0.5">
+                                    Swiss Ephemeris Kundali &bull; Dasha Timing &bull; Authentic Vedic Remedies
+                                </p>
                             </div>
                         </div>
-                        <p className="text-center text-[10px] text-slate-400 font-medium">
-                            AI Astrology can make mistakes. Consider checking important predictions with a certified Vedic expert.
-                        </p>
+
+                        <div className="flex items-center gap-2 relative z-10">
+                            {/* Vedic JARVIS Hands-Free Mode Button */}
+                            <button
+                                type="button"
+                                onClick={toggleJarvisMode}
+                                title='Hands-Free Voice Mode — say "Hey Guruji" or speak your question directly'
+                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold text-xs border transition cursor-pointer ${
+                                    jarvisMode
+                                        ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-400 shadow-md shadow-rose-500/30 animate-pulse'
+                                        : 'bg-white/10 hover:bg-white/20 text-amber-200 border-amber-300/40'
+                                }`}
+                            >
+                                {jarvisMode ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+                                <span>{jarvisMode ? 'Stop JARVIS' : 'Vedic JARVIS'}</span>
+                            </button>
+
+                            <Link
+                                to="/astrologers"
+                                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 font-black text-xs shadow-sm hover:scale-105 transition"
+                            >
+                                <PhoneCall className="w-3.5 h-3.5" />
+                                <span>Live Astrologer</span>
+                            </Link>
+                            {/* Language Selector */}
+                            <div className="flex items-center gap-1.5 bg-white/10 border border-white/20 rounded-xl px-2.5 py-1.5 text-xs">
+                                <Globe className="w-3.5 h-3.5 text-amber-300" />
+                                <select
+                                    value={currentLang}
+                                    onChange={(e) => changeLanguage(e.target.value)}
+                                    className="bg-transparent text-white font-bold outline-none cursor-pointer"
+                                >
+                                    {SUPPORTED_LANGUAGES.map((l) => (
+                                        <option key={l.code} value={l.code} className="text-slate-900">
+                                            {l.native}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            {/* Voice Toggle */}
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setVoiceEnabled((v) => !v);
+                                    if (voiceEnabled && window.speechSynthesis) window.speechSynthesis.cancel();
+                                }}
+                                title={voiceEnabled ? 'Mute AI Voice' : 'Enable AI Voice'}
+                                className={`p-2 rounded-xl border transition cursor-pointer ${voiceEnabled
+                                    ? 'bg-amber-400 text-slate-950 border-amber-300'
+                                    : 'bg-white/10 text-white border-white/20 hover:bg-white/20'
+                                    }`}
+                            >
+                                {voiceEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+                            </button>
+
+                            {/* Export Report */}
+                            <button
+                                type="button"
+                                onClick={handleExportConsultation}
+                                title="Download Consultation Transcript"
+                                className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 transition cursor-pointer"
+                            >
+                                <Download className="w-4 h-4" />
+                            </button>
+                        </div>
+                    </header>
+
+                    {/* Vedic JARVIS Live Listening Bar */}
+                    {jarvisMode && (
+                        <div className="bg-gradient-to-r from-purple-900 via-indigo-900 to-purple-900 text-white px-5 py-2.5 flex items-center justify-between gap-3 text-xs border-b border-amber-400/30">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                                <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping shrink-0" />
+                                <span className="font-bold text-amber-300 shrink-0">
+                                    {isGenerating ? 'JARVIS Thinking...' : isListening ? 'JARVIS Listening...' : 'JARVIS Speaking...'}
+                                </span>
+                                <span className="text-purple-100/90 truncate italic">
+                                    {liveTranscript
+                                        ? `"${liveTranscript}"`
+                                        : 'Say "Hey Guruji" or ask any astrology question hands-free'}
+                                </span>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={toggleJarvisMode}
+                                className="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white font-bold shrink-0 cursor-pointer"
+                            >
+                                Stop
+                            </button>
+                        </div>
+                    )}
+
+                    {/* Messages Feed */}
+                    <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 bg-[#faf8f5]/60">
+                        {messages.map((msg, idx) => {
+                            const isLastBot = msg.isBot && idx === messages.length - 1;
+                            return (
+                                <div key={msg.id} className={`flex gap-3 ${msg.isBot ? 'justify-start' : 'justify-end'}`}>
+                                    {msg.isBot && (
+                                        <div className="w-8 h-8 rounded-full bg-purple-100 border border-purple-300 text-purple-800 flex items-center justify-center shrink-0 mt-1">
+                                            <Bot className="w-4 h-4" />
+                                        </div>
+                                    )}
+
+                                    <div className={`max-w-[85%] sm:max-w-[78%] space-y-2.5 ${msg.isBot ? '' : 'items-end flex flex-col'}`}>
+                                        <div
+                                            className={`rounded-2xl px-4 py-3 shadow-2xs ${msg.isBot
+                                                ? 'bg-white border border-stone-200 text-stone-800'
+                                                : 'bg-gradient-to-r from-purple-700 to-indigo-700 text-white'
+                                                }`}
+                                        >
+                                            {msg.isBot ? (
+                                                msg.textHtml ? (
+                                                    <div
+                                                        className="prose prose-sm max-w-none text-stone-800 leading-relaxed"
+                                                        dangerouslySetInnerHTML={{ __html: msg.textHtml }}
+                                                    />
+                                                ) : msg.isFresh && isLastBot ? (
+                                                    <TypewriterStream text={msg.text} stopFlagRef={stopGenerationRef} />
+                                                ) : (
+                                                    <p className="text-sm sm:text-[15px] leading-relaxed whitespace-pre-wrap">{msg.text}</p>
+                                                )
+                                            ) : (
+                                                <p className="text-sm sm:text-[15px] whitespace-pre-wrap">{msg.text}</p>
+                                            )}
+
+                                            {/* Multi-Perspective Accordions */}
+                                            {msg.isBot && (msg.text2 || msg.text3) && (
+                                                <div className="mt-3 pt-3 border-t border-stone-100 space-y-2">
+                                                    {msg.text2 && (
+                                                        <details className="bg-stone-50 rounded-xl p-3 border border-stone-200 text-xs">
+                                                            <summary className="font-bold text-purple-900 cursor-pointer flex items-center gap-1.5">
+                                                                <Sparkles className="w-3.5 h-3.5" /> Alternative Perspective
+                                                            </summary>
+                                                            <div
+                                                                className="mt-2 text-stone-700 prose prose-xs max-w-none"
+                                                                dangerouslySetInnerHTML={{ __html: msg.text2 }}
+                                                            />
+                                                        </details>
+                                                    )}
+                                                    {msg.text3 && (
+                                                        <details className="bg-purple-50/50 rounded-xl p-3 border border-purple-200 text-xs">
+                                                            <summary className="font-bold text-purple-900 cursor-pointer flex items-center gap-1.5">
+                                                                <BookOpen className="w-3.5 h-3.5" /> Deep Vedic Insights
+                                                            </summary>
+                                                            <div
+                                                                className="mt-2 text-stone-700 prose prose-xs max-w-none"
+                                                                dangerouslySetInnerHTML={{ __html: msg.text3 }}
+                                                            />
+                                                        </details>
+                                                    )}
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        {/* Bot Action Row: Copy, Regenerate, Deep Tool Links */}
+                                        {msg.isBot && !msg.isWelcome && (
+                                            <div className="flex flex-wrap items-center gap-2 text-[11px] text-stone-500 px-1">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleCopy(msg.id, msg.text)}
+                                                    className="inline-flex items-center gap-1 hover:text-purple-700 cursor-pointer"
+                                                >
+                                                    {copiedId === msg.id ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                                                    <span>{copiedId === msg.id ? 'Copied' : 'Copy'}</span>
+                                                </button>
+                                                {isLastBot && lastUserPrompt && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleSendMessage(lastUserPrompt, true)}
+                                                        className="inline-flex items-center gap-1 hover:text-purple-700 cursor-pointer"
+                                                    >
+                                                        <RefreshCcw className="w-3 h-3" />
+                                                        <span>Regenerate</span>
+                                                    </button>
+                                                )}
+                                                <span className="text-stone-300">|</span>
+                                                <Link to="/japa-mala" className="text-amber-700 hover:underline font-semibold">
+                                                    📿 Japa Mala
+                                                </Link>
+                                                <Link to="/ashtamangala-prashna" className="text-rose-700 hover:underline font-semibold">
+                                                    🐚 Ashtamangala
+                                                </Link>
+                                                <Link to="/astrologers" className="text-purple-700 hover:underline font-semibold inline-flex items-center gap-0.5">
+                                                    <PhoneCall className="w-3 h-3" /> Live Astrologer
+                                                </Link>
+                                            </div>
+                                        )}
+
+                                        {/* Smart Follow-Up Chips */}
+                                        {isLastBot && msg.followUpQuestions?.length > 0 && !isGenerating && (
+                                            <div className="flex flex-wrap gap-1.5 pt-1">
+                                                {msg.followUpQuestions.slice(0, 3).map((q, qIdx) => (
+                                                    <button
+                                                        key={qIdx}
+                                                        type="button"
+                                                        onClick={() => handleSendMessage(q)}
+                                                        className="text-xs px-3 py-1.5 rounded-full bg-purple-50 hover:bg-purple-100 text-purple-900 border border-purple-200 font-medium transition cursor-pointer text-left"
+                                                    >
+                                                        ✨ {q}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {!msg.isBot && (
+                                        <div className="w-8 h-8 rounded-full bg-amber-100 border border-amber-300 text-amber-900 flex items-center justify-center shrink-0 mt-1">
+                                            <User className="w-4 h-4" />
+                                        </div>
+                                    )}
+                                </div>
+                            );
+                        })}
+
+                        {isGenerating && (
+                            <div className="flex items-center gap-3">
+                                <div className="w-8 h-8 rounded-full bg-purple-100 border border-purple-300 text-purple-800 flex items-center justify-center">
+                                    <Bot className="w-4 h-4 animate-pulse" />
+                                </div>
+                                <div className="bg-white border border-stone-200 rounded-2xl px-4 py-2.5 text-xs text-stone-600 flex items-center gap-3 shadow-2xs">
+                                    <span className="animate-pulse font-medium">Consulting planetary placements &amp; Dasha...</span>
+                                    <button
+                                        type="button"
+                                        onClick={handleStopGenerating}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold cursor-pointer"
+                                    >
+                                        <Square className="w-3 h-3 fill-current" /> Stop
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+                        <div ref={messagesEndRef} />
                     </div>
+
+                    {/* Input Area + Active Chart Context Trust Pill */}
+                    <div className="p-3 sm:p-4 bg-white border-t border-stone-200 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-stone-600 px-1">
+                            <span className="inline-flex items-center gap-1.5 font-semibold text-purple-900 bg-purple-50 px-2.5 py-0.5 rounded-full border border-purple-200">
+                                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                                {selectedHoroscope
+                                    ? `Reading based on: ${selectedHoroscope.name} • ${selectedHoroscope.dob}${chartSummary?.lagna ? ` • ${chartSummary.lagna} Lagna` : ''}${chartSummary?.moonSign ? ` • ${chartSummary.moonSign} Rashi` : ''}`
+                                    : 'Guest Mode — click "+ Add Chart" for personalized Kundali readings'}
+                            </span>
+                            {PRESET_QUESTIONS?.[selectedTopic]?.[0] && (
+                                <button
+                                    type="button"
+                                    onClick={() => handleSendMessage(PRESET_QUESTIONS[selectedTopic][0])}
+                                    className="text-purple-700 hover:underline font-semibold cursor-pointer hidden sm:inline"
+                                >
+                                    Try: &ldquo;{PRESET_QUESTIONS[selectedTopic][0]}&rdquo;
+                                </button>
+                            )}
+                        </div>
+
+                        <form
+                            onSubmit={(e) => {
+                                e.preventDefault();
+                                handleSendMessage(inputText);
+                            }}
+                            className="flex items-center gap-2"
+                        >
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    if (!recognitionRef.current) return;
+                                    if (isListening) recognitionRef.current.stop();
+                                    else recognitionRef.current.start();
+                                }}
+                                title="Voice Input"
+                                className={`p-3 rounded-xl border transition cursor-pointer ${isListening
+                                    ? 'bg-rose-600 text-white border-rose-600 animate-pulse'
+                                    : 'bg-stone-50 hover:bg-stone-100 text-stone-700 border-stone-300'
+                                    }`}
+                            >
+                                {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                            </button>
+
+                            <input
+                                type="text"
+                                value={inputText}
+                                onChange={(e) => setInputText(e.target.value)}
+                                placeholder="Ask about your Kundali, Dasha, Marriage, Career, or Remedies..."
+                                className="flex-1 bg-stone-50 border border-stone-300 rounded-xl px-4 py-3 text-sm text-stone-900 placeholder-stone-400 outline-none focus:ring-2 focus:ring-purple-500 focus:bg-white transition"
+                            />
+
+                            <button
+                                type="submit"
+                                disabled={isGenerating || !inputText.trim()}
+                                className="px-5 py-3 rounded-xl bg-gradient-to-r from-purple-700 to-indigo-700 hover:from-purple-600 hover:to-indigo-600 text-white font-bold text-sm shadow-sm transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                            >
+                                <Send className="w-4 h-4" />
+                                <span className="hidden sm:inline">Send</span>
+                            </button>
+                        </form>
+                    </div>
+                </section>
+            </div>
+
+            {/* Fixed Bottom Predefined Questions Dock */}
+            <div className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-stone-600 shadow-[0_-8px_30px_rgba(15,23,42,0.08)]">
+                <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                            {TOPIC_QUESTIONS.map((topic) => (
+                                <button
+                                    key={topic.id}
+                                    type="button"
+                                    onClick={() => {
+                                        setSelectedTopic(topic.id);
+                                        setShowPresetQuestions(true);
+                                    }}
+                                    className={`px-3 py-1 rounded-full text-[16px] font-bold whitespace-nowrap border transition cursor-pointer ${selectedTopic === topic.id
+                                        ? 'bg-purple-700 text-white border-purple-700 shadow-2xs'
+                                        : 'bg-stone-50 text-stone-900 border-stone-200 hover:bg-purple-50'
+                                        }`}
+                                >
+                                    {topic.label}
+                                </button>
+                            ))}
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setShowPresetQuestions((prev) => !prev)}
+                            className="text-[16px] font-bold text-purple-700 hover:text-purple-900 whitespace-nowrap cursor-pointer shrink-0 px-2 py-1 rounded-lg bg-purple-50 border border-purple-200"
+                        >
+                            {showPresetQuestions ? 'Hide ▼' : 'Questions ▲'}
+                        </button>
+                    </div>
+
+                    {showPresetQuestions && (
+                        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                            {(TOPIC_QUESTIONS.find((t) => t.id === selectedTopic)?.questions || []).map((q, i) => (
+                                <button
+                                    key={i}
+                                    type="button"
+                                    disabled={isGenerating}
+                                    onClick={() => handleSendMessage(q)}
+                                    className="text-[14px] px-3 py-1.5 rounded-full bg-lime-300 hover:bg-purple-100 text-stone-900 hover:text-purple-950 border border-purple-600 font-medium transition shadow-2xs cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
+                                >
+                                    ✨ {q}
+                                </button>
+                            ))}
+                        </div>
+                    )}
                 </div>
             </div>
 
-            {/* Modal Components (Add Person, etc) */}
+            {/* Add Birth Chart Modal */}
             {isAddPersonOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-200">
-                    <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-200 border border-slate-100">
-                        <div className="bg-slate-50 px-6 py-4 border-b border-slate-100 flex justify-between items-center">
-                            <h3 className="font-bold text-slate-800">Add New Profile</h3>
-                            <button onClick={() => setIsAddPersonOpen(false)} className="text-slate-400 hover:text-slate-600 transition-colors">
+                <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+                    <div className="bg-white rounded-3xl max-w-md w-full p-6 border border-stone-200 shadow-2xl space-y-4">
+                        <div className="flex items-center justify-between border-b border-stone-100 pb-3">
+                            <h3 className="font-serif font-black text-lg text-stone-900">Add Birth Chart</h3>
+                            <button onClick={() => setIsAddPersonOpen(false)} className="text-stone-400 hover:text-stone-700 cursor-pointer">
                                 <X className="w-5 h-5" />
                             </button>
                         </div>
 
-                        <div className="p-6">
-                            {/* Step 1: Birth Time */}
-                            {modalStep === 1 && (
-                                <div className="space-y-5">
-                                    <div className="space-y-3">
-                                        <label className="block text-sm font-bold text-slate-700">Name</label>
-                                        <input
-                                            type="text"
-                                            placeholder="Enter full name"
-                                            className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-300 transition-all font-medium text-slate-800"
-                                            value={newPersonData.name}
-                                            onChange={(e) => setNewPersonData({ ...newPersonData, name: e.target.value })}
-                                        />
-                                    </div>
-
-                                    <div className="grid grid-cols-3 gap-3">
-                                        <div className="space-y-1">
-                                            <label className="block text-xs font-bold text-slate-500 uppercase">Day</label>
-                                            <select
-                                                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold focus:outline-none focus:border-indigo-300"
-                                                value={newPersonData.day}
-                                                onChange={(e) => setNewPersonData({ ...newPersonData, day: e.target.value })}
-                                            >
-                                                {Array.from({ length: 31 }, (_, i) => (i + 1).toString()).map(d => (
-                                                    <option key={d} value={d}>{d}</option>
-                                                ))}
-                                            </select>
-                                        </div>
-                                        <div className="col-span-2 space-y-1">
-                                            <label className="block text-xs font-bold text-slate-500 uppercase">Month</label>
-                                            <select
-                                                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold focus:outline-none focus:border-indigo-300"
-                                                value={newPersonData.month}
-                                                onChange={(e) => setNewPersonData({ ...newPersonData, month: e.target.value })}
-                                            >
-                                                {['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'].map(m => (
-                                                    <option key={m} value={m}>{m}</option>
-                                                ))}
-                                            </select>
-                                        </div>
-                                    </div>
-
-                                    <div className="grid grid-cols-3 gap-3">
-                                        <div className="space-y-1">
-                                            <label className="block text-xs font-bold text-slate-500 uppercase">Year</label>
-                                            <input
-                                                type="number"
-                                                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold focus:outline-none focus:border-indigo-300"
-                                                value={newPersonData.year}
-                                                onChange={(e) => setNewPersonData({ ...newPersonData, year: e.target.value })}
-                                            />
-                                        </div>
-                                        <div className="space-y-1">
-                                            <label className="block text-xs font-bold text-slate-500 uppercase">Hour</label>
-                                            <select
-                                                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold focus:outline-none focus:border-indigo-300"
-                                                value={newPersonData.hour}
-                                                onChange={(e) => setNewPersonData({ ...newPersonData, hour: e.target.value })}
-                                            >
-                                                {Array.from({ length: 12 }, (_, i) => (i + 1).toString()).map(h => (
-                                                    <option key={h} value={h}>{h}</option>
-                                                ))}
-                                            </select>
-                                        </div>
-                                        <div className="space-y-1">
-                                            <label className="block text-xs font-bold text-slate-500 uppercase">Min</label>
-                                            <select
-                                                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold focus:outline-none focus:border-indigo-300"
-                                                value={newPersonData.minute}
-                                                onChange={(e) => setNewPersonData({ ...newPersonData, minute: e.target.value })}
-                                            >
-                                                {['00', '15', '30', '45', '10', '20', '40', '50'].sort().map(m => (
-                                                    <option key={m} value={m}>{m}</option>
-                                                ))}
-                                            </select>
-                                        </div>
-                                    </div>
-
-                                    <button
-                                        onClick={() => setModalStep(2)}
-                                        className="w-full py-3.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold shadow-lg shadow-indigo-200 transition-all flex items-center justify-center gap-2 mt-4"
-                                    >
-                                        Next Step <ChevronRight className="w-4 h-4" />
-                                    </button>
+                        <form onSubmit={handleAddPerson} className="space-y-3.5">
+                            <div>
+                                <label className="block text-xs font-bold uppercase text-stone-700 mb-1">Full Name *</label>
+                                <input
+                                    type="text"
+                                    required
+                                    value={newPerson.name}
+                                    onChange={(e) => setNewPerson({ ...newPerson, name: e.target.value })}
+                                    placeholder="e.g., Rahul Sharma"
+                                    className="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-xl text-sm outline-none focus:ring-2 focus:ring-purple-500"
+                                />
+                            </div>
+                            <div className="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block text-xs font-bold uppercase text-stone-700 mb-1">Date of Birth *</label>
+                                    <input
+                                        type="date"
+                                        required
+                                        value={newPerson.dob}
+                                        onChange={(e) => setNewPerson({ ...newPerson, dob: e.target.value })}
+                                        className="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-xl text-sm outline-none focus:ring-2 focus:ring-purple-500"
+                                    />
                                 </div>
-                            )}
-
-                            {/* Step 2: Birth Location */}
-                            {modalStep === 2 && (
-                                <div className="space-y-5 animate-in slide-in-from-right-4 duration-300">
-                                    <div className="space-y-3">
-                                        <label className="block text-sm font-bold text-slate-700">Country</label>
-                                        <select
-                                            className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-medium focus:outline-none focus:border-indigo-300"
-                                            value={newPersonData.country}
-                                            onChange={(e) => setNewPersonData({ ...newPersonData, country: e.target.value })}
-                                        >
-                                            <option value="India">India</option>
-                                            <option value="USA">USA</option>
-                                            <option value="UK">UK</option>
-                                            <option value="Canada">Canada</option>
-                                            <option value="Australia">Australia</option>
-                                            <option value="Singapore">Singapore</option>
-                                        </select>
-                                    </div>
-
-                                    <div className="space-y-3">
-                                        <label className="block text-sm font-bold text-slate-700">City / Place of Birth</label>
-                                        <div className="relative">
-                                            <MapPin className="absolute left-3 top-3.5 w-5 h-5 text-slate-400" />
-                                            <input
-                                                type="text"
-                                                placeholder="e.g. Mumbai, New York"
-                                                className="w-full p-3 pl-10 pr-24 bg-slate-50 border border-slate-200 rounded-xl font-medium focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-300 transition-all"
-                                                value={newPersonData.pob}
-                                                onChange={(e) => setNewPersonData({ ...newPersonData, pob: e.target.value })}
-                                            />
-                                            <button
-                                                onClick={detectLocation}
-                                                disabled={isDetectingLocation}
-                                                className="absolute right-2 top-2 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 text-xs font-bold rounded-lg transition-colors flex items-center gap-1"
-                                            >
-                                                {isDetectingLocation ? '...' : 'Detect'}
-                                            </button>
-                                        </div>
-                                    </div>
-
-                                    <div className="flex gap-3 pt-4">
-                                        <button
-                                            onClick={() => setModalStep(1)}
-                                            className="flex-1 py-3 bg-white border border-slate-200 text-slate-600 rounded-xl font-bold hover:bg-slate-50 transition-colors"
-                                        >
-                                            Back
-                                        </button>
-                                        <button
-                                            onClick={() => setModalStep(3)}
-                                            className="flex-1 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold shadow-lg shadow-indigo-200 transition-all flex items-center justify-center gap-2"
-                                        >
-                                            Next Step <ChevronRight className="w-4 h-4" />
-                                        </button>
-                                    </div>
+                                <div>
+                                    <label className="block text-xs font-bold uppercase text-stone-700 mb-1">Time of Birth</label>
+                                    <input
+                                        type="time"
+                                        value={newPerson.tob}
+                                        onChange={(e) => setNewPerson({ ...newPerson, tob: e.target.value })}
+                                        className="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-xl text-sm outline-none focus:ring-2 focus:ring-purple-500"
+                                    />
                                 </div>
-                            )}
-
-                            {/* Step 3: Gender */}
-                            {modalStep === 3 && (
-                                <div className="space-y-5 animate-in slide-in-from-right-4 duration-300">
-                                    <div className="space-y-3">
-                                        <label className="block text-sm font-bold text-slate-700 mb-2">Gender</label>
-                                        <div className="grid grid-cols-2 gap-4">
-                                            <button
-                                                onClick={() => setNewPersonData({ ...newPersonData, gender: 'Male' })}
-                                                className={`p-4 rounded-xl border-2 transition-all flex flex-col items-center gap-2 ${newPersonData.gender === 'Male'
-                                                    ? 'border-indigo-600 bg-indigo-50 text-indigo-700'
-                                                    : 'border-slate-200 hover:border-indigo-200 text-slate-600'
-                                                    }`}
-                                            >
-                                                <div className="p-2 bg-white rounded-full shadow-sm">
-                                                    <User className="w-6 h-6" />
-                                                </div>
-                                                <span className="font-bold">Male</span>
-                                            </button>
-                                            <button
-                                                onClick={() => setNewPersonData({ ...newPersonData, gender: 'Female' })}
-                                                className={`p-4 rounded-xl border-2 transition-all flex flex-col items-center gap-2 ${newPersonData.gender === 'Female'
-                                                    ? 'border-pink-500 bg-pink-50 text-pink-700'
-                                                    : 'border-slate-200 hover:border-pink-200 text-slate-600'
-                                                    }`}
-                                            >
-                                                <div className="p-2 bg-white rounded-full shadow-sm" >
-                                                    <User className="w-6 h-6" />
-                                                </div>
-                                                <span className="font-bold">Female</span>
-                                            </button>
-                                        </div>
-                                    </div>
-
-                                    <div className="flex gap-3 pt-4">
-                                        <button
-                                            onClick={() => setModalStep(2)}
-                                            className="flex-1 py-3 bg-white border border-slate-200 text-slate-600 rounded-xl font-bold hover:bg-slate-50 transition-colors"
-                                        >
-                                            Back
-                                        </button>
-                                        <button
-                                            onClick={handleAddPerson}
-                                            className="flex-1 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold shadow-lg shadow-indigo-200 transition-all"
-                                        >
-                                            Save Profile
-
-                                        </button>
-                                    </div>
-                                </div>
-                            )}
-                        </div>
+                            </div>
+                            <div>
+                                <label className="block text-xs font-bold uppercase text-stone-700 mb-1">Place of Birth</label>
+                                <PlaceAutocomplete
+                                    value={newPerson.pob}
+                                    onChange={(val) => setNewPerson({ ...newPerson, pob: val })}
+                                    onPlaceSelect={(place) => {
+                                        if (place) {
+                                            setNewPerson((prev) => ({
+                                                ...prev,
+                                                pob: place.name || place.formatted || prev.pob,
+                                                lat: place.lat ? parseFloat(place.lat) : prev.lat,
+                                                lon: place.lon ? parseFloat(place.lon) : prev.lon
+                                            }));
+                                        }
+                                    }}
+                                />
+                            </div>
+                            <button
+                                type="submit"
+                                className="w-full py-2.5 rounded-xl bg-gradient-to-r from-purple-700 to-indigo-700 text-white font-bold text-sm shadow cursor-pointer"
+                            >
+                                Save &amp; Load Birth Chart
+                            </button>
+                        </form>
                     </div>
                 </div>
             )}
-
-            <style>{`
-                .custom-scrollbar-light::-webkit-scrollbar {
-                    width: 6px;
-                    height: 6px;
-                }
-                .custom-scrollbar-light::-webkit-scrollbar-track {
-                    background: transparent;
-                }
-                .custom-scrollbar-light::-webkit-scrollbar-thumb {
-                    background: #cbd5e1;
-                    border-radius: 10px;
-                }
-                .custom-scrollbar-light::-webkit-scrollbar-thumb:hover {
-                    background: #94a3b8;
-                }
-                .mask-linear-fade {
-                    mask-image: linear-gradient(to right, black 85%, transparent 100%);
-                }
-                .vedastro-html-content h1, .vedastro-html-content h2, .vedastro-html-content h3 {
-                    color: #1a365d;
-                    font-weight: 800;
-                    margin-top: 1.5rem;
-                    margin-bottom: 0.75rem;
-                }
-                
-                .vedastro-html-content p {
-                    margin-bottom: 1rem;
-                    line-height: 1.7;
-                    font-weight: 400;
-                }
-
-                .vedastro-html-content strong {
-                    color: #2b6cb0;
-                    font-weight: 700;
-                }
-
-                .vedastro-html-content ul {
-                    list-style-type: disc;
-                    padding-left: 1.5rem;
-                    margin-bottom: 1rem;
-                }
-
-                .vedastro-html-content li {
-                    margin-bottom: 0.5rem;
-                }
-
-                @keyframes reveal {
-                    from { 
-                        opacity: 0; 
-                        transform: translateY(10px); 
-                        clip-path: inset(0 100% 0 0);
-                    }
-                    to { 
-                        opacity: 1; 
-                        transform: translateY(0); 
-                        clip-path: inset(0 0 0 0);
-                    }
-                }
-
-                .typing-reveal {
-                    animation: reveal 0.8s cubic-bezier(0.4, 0, 0.2, 1) forwards;
-                }
-            `}</style>
         </div>
     );
-};
-
-export default AIAstrologer;
+}
