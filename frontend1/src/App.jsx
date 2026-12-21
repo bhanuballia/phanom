@@ -80,7 +80,7 @@ import LoShuPage from './pages/Dosha/LoShuPage';
 import LalKitabPage from './pages/Dosha/LalKitabPage';
 import NakshatraPage from './pages/Speciality/NakshatraPage';
 import IsthdevPage from './pages/Speciality/IsthdevPage';
-import LKremediesPage from './pages/Speciality/LKremediesPage';
+import LKremediesPage from './pages/Speciality/LKRemediesPage';
 import AdvDoshaPage from './pages/Speciality/AdvDoshaPage';
 import DigbalaPage from './pages/Speciality/DigbalaPage';
 import YantraPage from './pages/Speciality/YantraPage';
