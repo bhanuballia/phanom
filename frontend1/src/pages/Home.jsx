@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import LiveAstrologerToast from '../components/LiveAstrologerToast';
+import UpcomingVratModal from '../components/UpcomingVratModal';
 import {
   ArrowRight,
   BookOpen,
@@ -175,6 +177,11 @@ const heroShortcutItems = [
     label: 'Love Calculator',
     path: '/love-calculator',
     icon: Heart
+  },
+  {
+    label: 'Our Astrologers',
+    action: 'ourAstrologersModal',
+    icon: Sparkles
   },
   {
     label: 'Numerology',
@@ -599,6 +606,8 @@ const Home = () => {
 
   // Automatically scroll Live Astrologers row one by one every 5 seconds
   const [isLiveAstroHovered, setIsLiveAstroHovered] = useState(false);
+  const [liveChoiceModal, setLiveChoiceModal] = useState({ open: false, astrologer: null });
+  const [showOurAstrologersModal, setShowOurAstrologersModal] = useState(false);
   useEffect(() => {
     if (isLiveAstroHovered) return;
     const interval = setInterval(() => {
@@ -1077,8 +1086,11 @@ const Home = () => {
           ref={heroShortcutRef}
           className="fixed top-[64px] left-0 right-0 z-40 px-3 sm:px-4 lg:px-5 pointer-events-none"
         >
-          <section className="w-full max-w-6xl mx-auto bg-white/95 border border-slate-200/90 rounded-2xl px-3 py-2 backdrop-blur-md shadow-xs pointer-events-auto">
-            <div className="flex flex-nowrap items-center gap-2 overflow-x-auto scrollbar-hide py-0.5">
+          <section className="w-full max-w-7xl mx-auto bg-white/95 border border-slate-200/90 rounded-2xl px-2.5 py-1.5 backdrop-blur-md shadow-xs pointer-events-auto">
+            <div
+              className="flex flex-nowrap items-center justify-start gap-1.5 overflow-x-auto pb-1.5 pt-0.5"
+              style={{ scrollbarWidth: 'thin', scrollbarColor: '#f59e0b #f1f5f9' }}
+            >
               {heroShortcutItems.map((item) => {
                 const IconComponent = item.icon || Sparkles;
                 const pillContent = (
@@ -1088,6 +1100,20 @@ const Home = () => {
                   </>
                 );
 
+                if (item.action === 'ourAstrologersModal') {
+                  return (
+                    <button
+                      key={item.label}
+                      type="button"
+                      onClick={() => setShowOurAstrologersModal(true)}
+                      className="group inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs sm:text-[13px] font-bold bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 border border-amber-400 text-white shadow-sm hover:shadow-md transition-all whitespace-nowrap cursor-pointer"
+                    >
+                      <IconComponent className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white group-hover:scale-110 transition-transform shrink-0" />
+                      <span>{t(item.label)}</span>
+                    </button>
+                  );
+                }
+
                 if (item.isExternal) {
                   return (
                     <a
@@ -1095,7 +1121,7 @@ const Home = () => {
                       href={item.path}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="group inline-flex items-center gap-1.5 px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-full text-xs sm:text-sm font-semibold bg-white border border-slate-200 text-slate-800 shadow-2xs hover:border-amber-400 hover:text-amber-600 hover:shadow-xs transition-all whitespace-nowrap"
+                      className="group inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs sm:text-[13px] font-semibold bg-white border border-slate-200 text-slate-800 shadow-2xs hover:border-amber-400 hover:text-amber-600 hover:shadow-xs transition-all whitespace-nowrap"
                     >
                       {pillContent}
                     </a>
@@ -1345,9 +1371,13 @@ const Home = () => {
                           <ChevronRight className="w-3.5 h-3.5" />
                         </button>
                       </div>
-                      <Link to="/live-astrologers" className="text-xs sm:text-sm font-bold text-amber-600 hover:text-amber-700 flex items-center gap-1 whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => setLiveChoiceModal({ open: true, astrologer: null })}
+                        className="text-xs sm:text-sm font-bold text-amber-600 hover:text-amber-700 flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                      >
                         {t('View All')} <ChevronRight className="w-4 h-4" />
-                      </Link>
+                      </button>
                     </div>
                   </div>
 
@@ -1373,11 +1403,11 @@ const Home = () => {
                       const imageSrc = rawImage ? buildAssetUrl(rawImage) : null;
 
                       return (
-                        <Link
+                        <button
                           key={astrologer._id}
-                          to="/live-astrologers"
-                          state={{ astrologer }}
-                          className="group shrink-0 flex flex-col items-center text-center hover:-translate-y-0.5 transition-transform duration-200"
+                          type="button"
+                          onClick={() => setLiveChoiceModal({ open: true, astrologer })}
+                          className="group shrink-0 flex flex-col items-center text-center hover:-translate-y-0.5 transition-transform duration-200 cursor-pointer bg-transparent border-0"
                           style={{ width: '84px' }}
                         >
                           <div className="relative mb-1">
@@ -1408,7 +1438,7 @@ const Home = () => {
                           <p className="text-[11px] font-bold text-slate-600 group-hover:text-amber-700">
                             ₹{rate}/min
                           </p>
-                        </Link>
+                        </button>
                       );
                     })}
                   </div>
@@ -2944,6 +2974,166 @@ const Home = () => {
           </div>
         </div>
       )}
+      {/* Our Astrologers 4-Option Popup Modal */}
+      {showOurAstrologersModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setShowOurAstrologersModal(false)}
+        >
+          <div
+            className="bg-slate-900 border border-amber-500/35 rounded-2xl max-w-lg w-full p-6 text-white shadow-2xl relative"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              aria-label="Close modal"
+              onClick={() => setShowOurAstrologersModal(false)}
+              className="absolute top-3.5 right-3.5 text-slate-400 hover:text-white text-xl leading-none px-2 py-1 rounded-lg hover:bg-white/10 cursor-pointer"
+            >
+              &times;
+            </button>
+
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-[10px] font-bold uppercase tracking-wider text-amber-300 mb-2">
+              <Sparkles className="w-3 h-3" />
+              Our Astrologers
+            </div>
+            <h3 className="text-xl font-bold mb-1">Choose How You Want to Connect</h3>
+            <p className="text-xs text-slate-300 mb-5">
+              Select an option below to explore astrologers or start a consultation.
+            </p>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* 1. View All Astrologers */}
+              <button
+                type="button"
+                onClick={() => {
+                  setShowOurAstrologersModal(false);
+                  navigate('/astrologers');
+                }}
+                className="flex flex-col items-start gap-1.5 p-4 rounded-xl bg-indigo-600/20 border border-indigo-500/40 hover:bg-indigo-600/35 hover:border-indigo-400 transition text-left cursor-pointer"
+              >
+                <span className="text-xl">🌟</span>
+                <span className="font-bold text-sm text-white">Click To View All Astrologers</span>
+                <span className="text-[11px] text-slate-300">Browse all verified experts</span>
+              </button>
+
+              {/* 2. Live Chat */}
+              <button
+                type="button"
+                onClick={() => {
+                  setShowOurAstrologersModal(false);
+                  navigate('/live-chat');
+                }}
+                className="flex flex-col items-start gap-1.5 p-4 rounded-xl bg-emerald-600/20 border border-emerald-500/40 hover:bg-emerald-600/35 hover:border-emerald-400 transition text-left cursor-pointer"
+              >
+                <span className="text-xl">💬</span>
+                <span className="font-bold text-sm text-white">Live Chat</span>
+                <span className="text-[11px] text-slate-300">Instant text Q&amp;A</span>
+              </button>
+
+              {/* 3. Live Video Chat */}
+              <button
+                type="button"
+                onClick={() => {
+                  setShowOurAstrologersModal(false);
+                  navigate('/live-astrologers');
+                }}
+                className="flex flex-col items-start gap-1.5 p-4 rounded-xl bg-red-600/20 border border-red-500/40 hover:bg-red-600/35 hover:border-red-400 transition text-left cursor-pointer"
+              >
+                <span className="text-xl">📹</span>
+                <span className="font-bold text-sm text-white">Live Video Chat</span>
+                <span className="text-[11px] text-slate-300">Watch &amp; ask live</span>
+              </button>
+
+              {/* 4. Book Consultation */}
+              <button
+                type="button"
+                onClick={() => {
+                  setShowOurAstrologersModal(false);
+                  navigate('/booking');
+                }}
+                className="flex flex-col items-start gap-1.5 p-4 rounded-xl bg-amber-500/20 border border-amber-500/40 hover:bg-amber-500/35 hover:border-amber-400 transition text-left cursor-pointer"
+              >
+                <span className="text-xl">📅</span>
+                <span className="font-bold text-sm text-white">Book Consultation</span>
+                <span className="text-[11px] text-slate-300">Schedule a 1-on-1 appointment</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Live Chat vs Live Video Chat Choice Modal */}
+      {liveChoiceModal.open && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setLiveChoiceModal({ open: false, astrologer: null })}
+        >
+          <div
+            className="bg-slate-900 border border-amber-500/30 rounded-2xl max-w-md w-full p-6 text-white shadow-2xl relative"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              aria-label="Close modal"
+              onClick={() => setLiveChoiceModal({ open: false, astrologer: null })}
+              className="absolute top-3.5 right-3.5 text-slate-400 hover:text-white text-xl leading-none px-2 py-1 rounded-lg hover:bg-white/10"
+            >
+              &times;
+            </button>
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-red-600/90 text-[10px] font-bold uppercase tracking-wider mb-3">
+              <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />
+              Choose Live Mode
+            </div>
+            <h3 className="text-xl font-bold mb-1">
+              {liveChoiceModal.astrologer?.name
+                ? `Connect with ${cleanAstrologerName(liveChoiceModal.astrologer.name)}`
+                : 'How would you like to connect?'}
+            </h3>
+            <p className="text-xs text-slate-300 mb-5">
+              Select whether you prefer instant text chat or a live video session.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  const astro = liveChoiceModal.astrologer;
+                  setLiveChoiceModal({ open: false, astrologer: null });
+                  navigate('/live-chat', { state: astro ? { astrologer: astro } : undefined });
+                }}
+                className="flex flex-col items-center justify-center gap-2 p-4 rounded-xl bg-emerald-600/20 border border-emerald-500/40 hover:bg-emerald-600/30 hover:border-emerald-400 transition cursor-pointer"
+              >
+                <MessageCircle className="w-7 h-7 text-emerald-400" />
+                <span className="font-bold text-[14px]">Live Chat</span>
+                <span className="text-[13px] text-slate-300">Instant text Q&amp;A</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const astro = liveChoiceModal.astrologer;
+                  setLiveChoiceModal({ open: false, astrologer: null });
+                  if (astro && astro._id && !String(astro._id).startsWith('mock-') && astro.isLive) {
+                    navigate(`/live/${astro._id}`);
+                  } else {
+                    navigate('/live-astrologers', { state: astro ? { astrologer: astro } : undefined });
+                  }
+                }}
+                className="flex flex-col items-center justify-center gap-2 p-4 rounded-xl bg-amber-500/20 border border-amber-500/40 hover:bg-amber-500/30 hover:border-amber-400 transition cursor-pointer"
+              >
+                <PlayCircle className="w-7 h-7 text-amber-400" />
+                <span className="font-bold text-[14px]">Live Video Chat</span>
+                <span className="text-[13px] text-slate-300">Watch &amp; ask live</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Floating Rotating Live Astrologer Notifications */}
+      <LiveAstrologerToast />
+
+      {/* Compact Floating Vrat & Tithi Popup (Ekadashi, Purnima, Amavasya) */}
+      <UpcomingVratModal />
     </div >
   );
 };

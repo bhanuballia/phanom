@@ -911,22 +911,58 @@ const ChatbotWrapper = () => {
 function LiveFloatingButton() {
   const location = useLocation();
   const navigate = useNavigate();
-  
+  const [menuOpen, setMenuOpen] = React.useState(false);
+
   // Don't show redundant floating button on popup chart windows
   if (location.pathname.startsWith('/chart/')) return null;
 
-  const handleClick = () => {
-    navigate('/live-astrologers');
-  };
-
   return (
-    <button
-      onClick={handleClick}
-      className="fixed bottom-6 left-6 z-50 flex items-center justify-center gap-2 bg-slate-900/90 hover:bg-slate-800 text-white border border-red-500/50 shadow-lg shadow-red-500/20 px-5 py-3 rounded-full font-bold transition-all hover:scale-105"
-    >
-      <div className="w-3 h-3 rounded-full bg-red-500 animate-pulse"></div>
-      LIVE
-    </button>
+    <div className="fixed bottom-6 left-6 z-50 flex flex-col items-start gap-2">
+      {menuOpen && (
+        <div className="bg-slate-900/95 backdrop-blur-md border border-amber-500/40 rounded-2xl shadow-2xl p-2.5 w-52 text-white flex flex-col gap-1.5">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-300 px-2 pt-0.5 pb-1 border-b border-white/10">
+            Choose Live Mode
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setMenuOpen(false);
+              navigate('/live-chat');
+            }}
+            className="w-full text-left px-3 py-2.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/30 flex items-center gap-2.5 transition cursor-pointer"
+          >
+            <span className="text-base">💬</span>
+            <div>
+              <div className="text-sm font-bold leading-tight">Live Chat</div>
+              <div className="text-[11px] text-slate-300">Instant text Q&amp;A</div>
+            </div>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMenuOpen(false);
+              navigate('/live-astrologers');
+            }}
+            className="w-full text-left px-3 py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-500/30 flex items-center gap-2.5 transition cursor-pointer"
+          >
+            <span className="text-base">📹</span>
+            <div>
+              <div className="text-sm font-bold leading-tight">Live Video Chat</div>
+              <div className="text-[11px] text-slate-300">Watch &amp; ask live</div>
+            </div>
+          </button>
+        </div>
+      )}
+
+      <button
+        type="button"
+        onClick={() => setMenuOpen((prev) => !prev)}
+        className="flex items-center justify-center gap-2 bg-slate-900/90 hover:bg-slate-800 text-white border border-red-500/50 shadow-lg shadow-red-500/20 px-5 py-3 rounded-full font-bold transition-all hover:scale-105 cursor-pointer"
+      >
+        <div className="w-3 h-3 rounded-full bg-red-500 animate-pulse"></div>
+        LIVE
+      </button>
+    </div>
   );
 };
 

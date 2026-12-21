@@ -46,6 +46,7 @@ const Navigation = () => {
   const [showScrollDown, setShowScrollDown] = useState(false);
   const [walletBalance, setWalletBalance] = useState(0);
   const [langDropdownOpen, setLangDropdownOpen] = useState(false);
+  const [liveTalkOpen, setLiveTalkOpen] = useState(false);
   const { isAuthenticated, user, logout } = useAuth();
   const { currentLang, currentLangObj, changeLanguage, supportedLanguages, t } = useLanguage();
   const location = useLocation();
@@ -413,8 +414,55 @@ const Navigation = () => {
             <div className="flex items-center gap-1.5 xl:gap-2 justify-center">
               {navServices.slice(0, 4).map(renderNavServiceButton)}
             </div>
-            {/* Row 2: Advance Muhurt, Adv. Nakshatra, Vastu Shastra, Shop */}
+            {/* Row 2: Live Talk, Advance Muhurt, Adv. Nakshatra, Vastu Shastra, Shop */}
             <div className="flex items-center gap-1.5 xl:gap-2 justify-center">
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setLiveTalkOpen((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-600 hover:bg-red-700 text-white text-xs font-bold shadow-xs transition cursor-pointer whitespace-nowrap"
+                >
+                  <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
+                  <span>Live Talk</span>
+                  <ChevronDown className={`w-3 h-3 transition-transform ${liveTalkOpen ? 'rotate-180' : ''}`} />
+                </button>
+
+                {liveTalkOpen && (
+                  <div className="absolute left-0 mt-1.5 w-52 bg-slate-900/95 backdrop-blur-md border border-amber-500/40 rounded-2xl shadow-2xl p-2.5 text-white flex flex-col gap-1.5 z-50">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-300 px-2 pt-0.5 pb-1 border-b border-white/10">
+                      Choose Live Mode
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLiveTalkOpen(false);
+                        navigate('/live-chat');
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/30 flex items-center gap-2.5 transition cursor-pointer"
+                    >
+                      <span className="text-base">💬</span>
+                      <div>
+                        <div className="text-xs font-bold leading-tight">Live Chat</div>
+                        <div className="text-[10px] text-slate-300">Instant text Q&amp;A</div>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLiveTalkOpen(false);
+                        navigate('/live-astrologers');
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-500/30 flex items-center gap-2.5 transition cursor-pointer"
+                    >
+                      <span className="text-base">📹</span>
+                      <div>
+                        <div className="text-xs font-bold leading-tight">Live Video Chat</div>
+                        <div className="text-[10px] text-slate-300">Watch &amp; ask live</div>
+                      </div>
+                    </button>
+                  </div>
+                )}
+              </div>
               {navServices.slice(4).map(renderNavServiceButton)}
             </div>
           </div>

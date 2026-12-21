@@ -113,6 +113,15 @@ const userSchema = new mongoose.Schema({
     type: Date,
     default: null
   },
+  lastLoginIp: {
+    type: String,
+    default: ''
+  },
+  // Single-session lock for astrologers (prevents account sharing across devices)
+  activeSessionId: {
+    type: String,
+    default: null
+  },
   emailVerificationToken: {
     type: String,
     default: ''

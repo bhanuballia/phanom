@@ -23,7 +23,7 @@ import DynamicVargaAnalysis from '../../components/DynamicVargaAnalysis';
 import { D30_INTERPRETATIONS } from '../../data/d30HouseInterpretations';
 import { D30_INTRO, D30_PLANET_DESCRIPTIONS } from '../../data/d30TrimshamshaData';
 
-const API_BASE_URL = 'http://localhost:5000/api';
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
 // Helper component for bullet interpretation points
 const BulletInterpretation = ({ text, colorClass = "text-slate-600" }) => {

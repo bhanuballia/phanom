@@ -1,0 +1,128 @@
+================================================================================
+ASTROJI CONSULT — LIVE STREAM STUDIO (LiveStreamStudio.jsx)
+COMPLETE FEATURE SUMMARY
+================================================================================
+
+1. HD LIVE BROADCASTING & STUDIO CONTROLS
+   - Agora Live Broadcast Mode (role: host) with hardware-accelerated H.264 codec.
+   - HD 720p_2 (1280x720 @ 30fps) video with "detail" optimization mode.
+   - Studio Audio Config: Echo Cancellation (AEC), Noise Suppression (ANS), and
+     Auto Gain Control (AGC).
+   - Dual-Stream Mode enabled so Wi-Fi/5G viewers get HD while slower mobile
+     connections stay smooth.
+   - Un-mirrored local video preview (mirror: false) so background text reads
+     correctly left-to-right.
+   - Sticky fixed top header (never scrolls away while managing chat).
+   - Video overlay controls:
+     * Mute / Unmute Microphone button with red "MIC MUTED" badge on video.
+     * Camera On / Cam Off toggle with red "CAMERA OFF" badge on video.
+   - Camera-Off Safety Gate:
+     * When the astrologer's camera is OFF, incoming Public & Private chat
+       messages are paused and Private 1-on-1 Call requests are auto-declined.
+
+2. VEDIC VIRTUAL BACKGROUNDS (Zoom-Style)
+   - Powered by agora-extension-virtual-background (runs 100% in browser).
+   - Works both BEFORE clicking "Go Live Now" (live preview) and DURING live.
+   - Built-in options:
+     * Original (real room camera)
+     * Blur (soft background blur)
+     * Saptarishi Welcome ("Welcome to AstroJi Consult" over Saptarishi artwork)
+     * AstroJi Welcome (English & Hindi bilingual branded backdrop)
+     * Saptarishi, Ashtamangala, Vedic Mandala, Cosmic Temple
+     * Custom Upload (astrologer can upload any image from their computer)
+
+3. PRIORITY-SORTED QUESTION QUEUE & STICKY "NOW ANSWERING" CARD
+   - 2-Tab Chat Sidebar: "All Chat" and "Queue (N)".
+   - Automatically filters out casual greetings ("Hi", "Hello", "Namaste", gifts)
+     from the Queue and sorts real questions by priority:
+     * Priority 1: Paid Guru Dakshina Questions (Gold)
+     * Priority 2: Private Questions (Purple)
+     * Priority 3: Free Questions (FIFO)
+   - Expandable Chat View ("Expand Chat" / "Normal View" toggles 65% width).
+   - Sticky "Now Answering" Card pinned at the top of the sidebar showing:
+     * User Name, Question Text, and auto-attached DOB / Time / Location.
+     * Broadcasts a live "Now Answering: <User>" banner to all viewers.
+     * "Mark Done" button clears the card and notifies viewers.
+
+4. ASTROLOGER-CONTROLLED MONETIZATION & ENGAGEMENT
+   - Live Session Earnings Tracker in header:
+     * Real-time display of Total Earned (₹), Gifts Count, and Private Calls.
+   - Targeted 1-Click Requests on the Now Answering card (sent ONLY to that user):
+     * "Ask to Follow" button (invites user to follow for free).
+     * "Request Guru Dakshina" buttons (Diya ₹11, Lotus ₹21, Kalash ₹51,
+       Rudraksha ₹101).
+   - "Send Remedy" button:
+     * Push 1-click preset Vedic Remedies (Surya, Shani, Guru, Rahu-Ketu) or a
+       custom mantra/remedy card directly to that specific user's screen.
+
+5. PRIVATE Q&A, WHATSAPP-STYLE VOICE NOTES & PRIVATE 1-ON-1 BREAKOUT CALLS
+   - Private Text Replies:
+     * Users can toggle "Private" mode so only the astrologer sees their question.
+     * Astrologer clicks "Reply Privately" to reply ONLY to that user.
+   - WhatsApp-Style Private Voice Notes (Max 40 Seconds):
+     * Astrologer records a real voice note (public Agora mic auto-mutes while
+       recording so no other viewer can hear).
+     * Live 40-second countdown timer; auto-stops and sends at 40s.
+     * Delivered as a playable audio player ONLY to that specific user.
+   - User-Initiated Private 1-on-1 Breakout Call (₹99):
+     * Incoming Private 1-on-1 Call Popup for astrologer (Accept / Decline).
+     * On Accept: switches both into a dedicated private Agora channel for
+       two-way private audio while public viewers see "Astrologer is in a
+       Private 1-on-1 Talk".
+     * "End & Resume Public" button seamlessly returns to the public broadcast.
+
+6. QUICK KUNDALI POPUP SUITE (Side-by-Side Windows, Zero Typing)
+   - Available on every user message in All Chat, Queue, and Now Answering card.
+   - Auto-resolves user's birth city (lat/lon/timezone) via Python backend.
+   - Lagna Chart (D1):
+     * Wide rectangular (760x440) North Indian Diamond Chart (SVG).
+     * Color-coded: Rashi/Sign (Gold), Planet (Cyan), Degree (Green),
+       Nakshatra-Pada (Pink).
+     * Interactive Hover Drishti Arrows: Green (Good/Benefic), Red (Challenging/
+       Malefic), Gold (Neutral/Mixed) + live Drishti legend bar.
+     * 1-Click "EN / हिंदी" toggle switches Planet & Nakshatra names to Hindi.
+   - Side-by-Side "5-Level Vimshottari Dasha" Window:
+     * Displays active Level 1 (MD) -> Level 2 (AD) -> Level 3 (PD) ->
+       Level 4 (Sookshma) -> Level 5 (Prana) + Antardasha sequence.
+     * Past & Future Date Picker + Quick Jump buttons (-1 Yr, -1 Mo, Today,
+       +1 Mo, +1 Yr).
+   - Side-by-Side "Chandra Kundali (Moon Chart)" Window:
+     * Moon Sign as House 1 + Live Gochar (Current Planetary Transits) overlay
+       in Orange [T] with a "Gochar: ON/OFF" toggle + Hover Drishti Arrows.
+   - Side-by-Side "D9 Navamsha Kundali" Window:
+     * Classical Parashari Navamsha with Vargottama (*) markers + Hover Drishti.
+   - Side-by-Side "Basic Details" Window:
+     * Moon Sign, Sun Sign, Birth Nakshatra, Moon Sign Lord, Kalsarp Dosha,
+       Manglik Dosha, Pitra Dosha, Sade Sati Active status, Rahu & Ketu MD/AD
+       status, Friendly/Enemy Zodiac Signs, and Friendly/Enemy Nakshatras.
+   - Built-in Inline Live Reply Bar inside the popup showing the user's Question,
+     Voice Typing, Smart Polish, and Send button without closing the chart.
+
+7. QUICK NUMEROLOGY POPUP SUITE (Side-by-Side Windows)
+   - Powered by Python backend (/api/numerology/detailed-report).
+   - Displays Mulank (Driver), Bhagyank (Destiny), Namank (Chaldean &
+     Pythagorean), Personal Year, Visual 3x3 Lo Shu Grid (with missing numbers),
+     Lucky Colors, Lucky Days, Friendly/Enemy Numbers, and Core Traits.
+   - Side-by-Side "Name Correction" Window:
+     * Chaldean compatibility verdict vs Mulank & Bhagyank, auto-generated
+       spelling suggestions, and a Live Spelling Tester.
+   - Side-by-Side "Special Yogas" Window:
+     * Detects all 8 Lo Shu Plane Yogas (Golden Raj Yoga 4-5-6, Silver 2-5-8,
+       Mental, Emotional, Practical, Thought, Willpower, Action) + Double Power.
+   - Side-by-Side "Daily Forecast" Window:
+     * Date picker + Personal Day Number (1-9), Daily Theme, Lucky Color,
+       Career/Love/Health guidance, and Do / Avoid Today tips.
+   - Built-in Inline Live Reply Bar with user's Question, Voice Typing & Send.
+
+8. SMART REPLY, VOICE TYPING, PRESETS & MODERATION
+   - Voice Typing (Speech-to-Text microphone button).
+   - Gemini AI Smart Polish ("Original | -> English | -> हिंदी" + "Convert"
+     button) to convert Hinglish replies into polished English or Devanagari
+     Hindi for preview/editing before sending.
+   - 1-Click Quick Reply Presets above the reply input.
+   - Moderation Controls:
+     * "Slow: 20s" toggle (enforces 20-second cooldown per viewer).
+     * "Mute" and "Kick" buttons for disruptive users.
+   - 1-Click "Astro Tools" button in header (opens full Vedic Astrology
+     worksheet in a new tab with audit logging).
+================================================================================

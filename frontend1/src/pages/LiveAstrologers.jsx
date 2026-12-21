@@ -90,6 +90,8 @@ const LiveAstrologers = () => {
                 <Link
                   key={astrologer._id}
                   to={`/live/${astrologer._id}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="group relative bg-white/5 border border-white/10 rounded-2xl overflow-hidden hover:border-red-500/50 transition-all duration-300 flex flex-col"
                 >
                   <div className="relative h-48 w-full bg-slate-900">
@@ -114,17 +116,22 @@ const LiveAstrologers = () => {
                   <div className="p-5 flex flex-col flex-1 relative">
                     <div className="flex items-center justify-between gap-2 mb-1">
                       <h3 className="text-lg font-bold text-white group-hover:text-red-400 transition-colors truncate">{astrologer.name}</h3>
-                      <span className="text-xs font-bold text-amber-400 bg-amber-500/20 border border-amber-500/30 px-2 py-0.5 rounded-full shrink-0">
-                        ₹{astrologer.pricing || 9}/min
+                      <span className="text-xs font-bold text-emerald-400 bg-emerald-500/20 border border-emerald-500/30 px-2 py-0.5 rounded-full shrink-0">
+                        {Number(astrologer.sessionPassPrice) > 0 ? `🎟️ ₹${astrologer.sessionPassPrice} Pass` : 'Free Live'}
                       </span>
                     </div>
-                    <p className="text-xs text-slate-400 mb-4 line-clamp-1">
+                    <p className="text-xs text-slate-400 mb-2 line-clamp-1">
                       {astrologer.specialization?.join(', ') || 'Vedic Expert'}
+                    </p>
+                    <p className="text-[11px] text-amber-300/90 mb-4">
+                      1st Q Free • Follow for 2nd Q Free • Dakshina ₹11+
                     </p>
                     <div className="mt-auto">
                       <div className="w-full bg-red-500/20 border border-red-500/30 text-red-400 text-sm font-bold py-2 rounded-xl flex justify-center items-center gap-2 group-hover:bg-red-500 group-hover:text-white transition-all">
                         <Video className="w-4 h-4" />
-                        Join & Talk (₹{astrologer.pricing || 9}/min)
+                        {Number(astrologer.sessionPassPrice) > 0
+                          ? `Unlock Session (₹${astrologer.sessionPassPrice})`
+                          : 'Watch Live (Free)'}
                       </div>
                     </div>
                   </div>

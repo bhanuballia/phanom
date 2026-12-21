@@ -80,6 +80,20 @@ class AstrologerAPI {
           throw new Error(`Server error: ${response.status}. Please ensure the backend server is running on the correct port.`);
         }
 
+        if (response.status === 401) {
+          const errData = await response.clone().json().catch(() => ({}));
+          if (errData?.code === 'SESSION_REPLACED') {
+            this.removeToken();
+            localStorage.removeItem('user');
+            if (!window.__sessionReplacedAlerted) {
+              window.__sessionReplacedAlerted = true;
+              alert('Your account was logged in on another device. You have been signed out.');
+              window.location.href = '/login';
+            }
+            throw new Error(errData.message || 'Session replaced');
+          }
+        }
+
         // Try to parse JSON error
         try {
           const errorData = await response.json();

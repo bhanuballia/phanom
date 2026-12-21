@@ -30,8 +30,6 @@ const protect = async (req, res, next) => {
     }
 
     if (!token) {
-      console.log('Auth failed: No token provided in header');
-      require('fs').appendFileSync('debug.log', `Auth failed: No token provided for ${req.url}\n`);
       return res.status(401).json({ message: 'Access denied. No token provided.' });
     }
 
@@ -50,11 +48,18 @@ const protect = async (req, res, next) => {
         return res.status(401).json({ message: 'Invalid token. User not found.' });
       }
 
+      // Single-session lock for astrologers: kick out older device if logged in elsewhere
+      if (user.role === 'astrologer' && user.activeSessionId && decoded.sessionId && decoded.sessionId !== user.activeSessionId) {
+        return res.status(401).json({
+          message: 'Your account was logged in on another device. Please sign in again.',
+          code: 'SESSION_REPLACED',
+        });
+      }
+
       req.user = user;
       next();
     } catch (jwtError) {
       console.error('JWT Verification Error:', jwtError.message);
-      require('fs').appendFileSync('debug.log', `Auth failed: ${jwtError.message}\n`);
       return res.status(401).json({ message: 'Invalid or expired token.' });
     }
   } catch (error) {

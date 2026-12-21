@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Eye, EyeOff, Mail, Lock, LogIn } from 'lucide-react';
+import { Eye, EyeOff, Mail, Lock, LogIn, Smartphone, MessageSquare } from 'lucide-react';
+import { sendFirebaseSmsOtp } from '../utils/firebasePhoneAuth';
 
 const Login = () => {
   const [formData, setFormData] = useState({
@@ -12,6 +13,115 @@ const Login = () => {
   const { login, loading, error, clearError, user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+
+  // Hybrid Mobile OTP (WhatsApp -> Firebase SMS Fallback) state
+  const [loginMode, setLoginMode] = useState('email'); // 'email' | 'otp'
+  const [otpStep, setOtpStep] = useState(1); // 1 = enter phone, 2 = enter OTP
+  const [phoneInput, setPhoneInput] = useState('');
+  const [otpInput, setOtpInput] = useState('');
+  const [otpChannel, setOtpChannel] = useState('whatsapp'); // 'whatsapp' | 'firebase_sms'
+  const [firebaseConfirm, setFirebaseConfirm] = useState(null);
+  const [otpLoading, setOtpLoading] = useState(false);
+  const [otpError, setOtpError] = useState('');
+  const [otpInfo, setOtpInfo] = useState('');
+
+  const apiBase = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/+$/, '');
+
+  const triggerFirebaseSms = async (phoneDigits) => {
+    setOtpInfo('Sending OTP via SMS (Firebase)...');
+    const confirmation = await sendFirebaseSmsOtp(phoneDigits, 'firebase-recaptcha-container');
+    setFirebaseConfirm(confirmation);
+    setOtpChannel('firebase_sms');
+    setOtpStep(2);
+    setOtpInfo('6-digit SMS OTP sent to your mobile number!');
+  };
+
+  const handleSendMobileOtp = async (e) => {
+    e.preventDefault();
+    setOtpError('');
+    setOtpInfo('');
+    const digits = phoneInput.replace(/\D/g, '');
+    if (digits.length < 10) {
+      setOtpError('Please enter a valid 10-digit mobile number.');
+      return;
+    }
+    setOtpLoading(true);
+    try {
+      const res = await fetch(`${apiBase}/auth/whatsapp-otp/send`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: digits }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || 'Failed to send OTP');
+
+      if (data.fallback === 'firebase_sms') {
+        await triggerFirebaseSms(digits);
+      } else {
+        setOtpChannel('whatsapp');
+        setOtpStep(2);
+        setOtpInfo(data.message || '6-digit OTP sent to your WhatsApp!');
+      }
+    } catch (err) {
+      setOtpError(err.message || 'Could not send OTP. Please try again.');
+    } finally {
+      setOtpLoading(false);
+    }
+  };
+
+  const handleManualSmsFallback = async () => {
+    setOtpError('');
+    setOtpLoading(true);
+    try {
+      await triggerFirebaseSms(phoneInput.replace(/\D/g, ''));
+    } catch (err) {
+      setOtpError(err.message || 'SMS fallback failed. Check Firebase config.');
+    } finally {
+      setOtpLoading(false);
+    }
+  };
+
+  const handleVerifyMobileOtp = async (e) => {
+    e.preventDefault();
+    setOtpError('');
+    if (otpInput.trim().length !== 6) {
+      setOtpError('Please enter the 6-digit OTP.');
+      return;
+    }
+    setOtpLoading(true);
+    try {
+      let data;
+      if (otpChannel === 'firebase_sms' && firebaseConfirm) {
+        const cred = await firebaseConfirm.confirm(otpInput.trim());
+        const idToken = await cred.user.getIdToken();
+        const res = await fetch(`${apiBase}/auth/firebase-phone-login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone: phoneInput.replace(/\D/g, ''), idToken }),
+        });
+        data = await res.json();
+        if (!res.ok) throw new Error(data.message || 'SMS verification failed');
+      } else {
+        const res = await fetch(`${apiBase}/auth/whatsapp-otp/verify`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone: phoneInput.replace(/\D/g, ''), otp: otpInput.trim() }),
+        });
+        data = await res.json();
+        if (!res.ok) throw new Error(data.message || 'Invalid OTP');
+      }
+
+      if (data.token && data.user) {
+        localStorage.setItem('token', data.token);
+        localStorage.setItem('user', JSON.stringify(data.user));
+        window.location.href = from;
+      }
+    } catch (err) {
+      setOtpError(err.message || 'Invalid OTP. Please try again.');
+    } finally {
+      setOtpLoading(false);
+    }
+  };
 
   // Get the redirect path from location state, or default to dashboard
   const from = location.state?.from?.pathname || '/dashboard';
@@ -88,7 +198,130 @@ const Login = () => {
             </p>
           </div>
 
-          <form className="mt-8 flex flex-col space-y-6" onSubmit={handleSubmit}>
+          {/* Login Mode Toggle: Email vs Mobile OTP (WhatsApp / SMS) */}
+          <div className="mt-6 grid grid-cols-2 gap-2 p-1 bg-amber-100/70 rounded-xl border border-amber-300/60">
+            <button
+              type="button"
+              onClick={() => setLoginMode('email')}
+              className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                loginMode === 'email'
+                  ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-sm'
+                  : 'text-slate-700 hover:bg-white/60'
+              }`}
+            >
+              <Mail className="w-3.5 h-3.5" />
+              Email Login
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setLoginMode('otp');
+                setOtpError('');
+                setOtpInfo('');
+              }}
+              className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                loginMode === 'otp'
+                  ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-sm'
+                  : 'text-slate-700 hover:bg-white/60'
+              }`}
+            >
+              <Smartphone className="w-3.5 h-3.5" />
+              Mobile OTP
+            </button>
+          </div>
+
+          <div id="firebase-recaptcha-container" />
+
+          {loginMode === 'otp' ? (
+            <div className="mt-6 space-y-4">
+              {otpError && (
+                <div className="bg-red-500/15 border border-red-500/40 text-red-900 px-3.5 py-2.5 rounded-lg text-xs font-medium">
+                  {otpError}
+                </div>
+              )}
+              {otpInfo && (
+                <div className="bg-emerald-500/15 border border-emerald-500/40 text-emerald-900 px-3.5 py-2.5 rounded-lg text-xs font-medium">
+                  {otpInfo}
+                </div>
+              )}
+
+              {otpStep === 1 ? (
+                <form onSubmit={handleSendMobileOtp} className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                      Mobile Number (WhatsApp / SMS OTP)
+                    </label>
+                    <div className="flex items-center">
+                      <span className="px-3 py-3 bg-slate-100 border border-r-0 border-astro-gold/30 rounded-l-lg text-sm font-bold text-slate-700">
+                        +91
+                      </span>
+                      <input
+                        type="tel"
+                        required
+                        maxLength={10}
+                        value={phoneInput}
+                        onChange={(e) => setPhoneInput(e.target.value.replace(/\D/g, ''))}
+                        placeholder="Enter 10-digit mobile number"
+                        className="w-full px-3.5 py-3 border border-astro-gold/30 rounded-r-lg text-black bg-white/95 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      />
+                    </div>
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={otpLoading}
+                    className="w-full py-3 px-4 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold text-sm shadow-md transition disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
+                  >
+                    <MessageSquare className="w-4 h-4" />
+                    {otpLoading ? 'Sending OTP...' : 'Send OTP on WhatsApp / SMS'}
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={handleVerifyMobileOtp} className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                      Enter 6-Digit OTP ({otpChannel === 'whatsapp' ? 'WhatsApp' : 'SMS'})
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={6}
+                      value={otpInput}
+                      onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, ''))}
+                      placeholder="6-digit OTP"
+                      className="w-full px-4 py-3 border border-astro-gold/30 rounded-lg text-black bg-white/95 text-center tracking-[0.35em] font-bold text-base focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={otpLoading}
+                    className="w-full py-3 px-4 rounded-lg bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-bold text-sm shadow-md transition disabled:opacity-50 cursor-pointer"
+                  >
+                    {otpLoading ? 'Verifying...' : 'Verify & Sign In'}
+                  </button>
+                  <div className="flex items-center justify-between text-xs pt-1">
+                    <button
+                      type="button"
+                      onClick={() => { setOtpStep(1); setOtpInput(''); setOtpError(''); }}
+                      className="text-slate-600 hover:text-black font-semibold cursor-pointer"
+                    >
+                      Change Number
+                    </button>
+                    {otpChannel === 'whatsapp' && (
+                      <button
+                        type="button"
+                        onClick={handleManualSmsFallback}
+                        disabled={otpLoading}
+                        className="text-indigo-700 hover:text-indigo-900 font-bold cursor-pointer"
+                      >
+                        Not on WhatsApp? Send SMS
+                      </button>
+                    )}
+                  </div>
+                </form>
+              )}
+            </div>
+          ) : (
+          <form className="mt-6 flex flex-col space-y-6" onSubmit={handleSubmit}>
             {error && (
               <div className="bg-red-500/20 border border-red-500/50 text-black px-4 py-3 rounded-lg backdrop-blur-sm relative overflow-hidden">
                 {/* Overlay Effect */}
@@ -182,6 +415,7 @@ const Login = () => {
               </p>
             </div>
           </form>
+          )}
         </div>
       </div>
     </div>

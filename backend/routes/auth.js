@@ -268,8 +268,27 @@ router.post('/login', async (req, res) => {
       return res.status(500).json({ message: 'Server configuration error: Missing Secret' });
     }
 
+    // Single-session lock for astrologers + login audit metadata
+    const crypto = require('crypto');
+    const sessionId = user.role === 'astrologer' ? crypto.randomUUID() : undefined;
+    const clientIp = (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.ip || '';
+    await User.updateOne(
+      { _id: user._id },
+      {
+        $set: {
+          lastLoginAt: new Date(),
+          lastLoginIp: clientIp,
+          ...(sessionId ? { activeSessionId: sessionId } : {}),
+        },
+      }
+    );
+
+    const tokenPayload = sessionId
+      ? { userId: user._id.toString(), sessionId }
+      : { userId: user._id.toString() };
+
     const token = jwt.sign(
-      { userId: user._id.toString() },
+      tokenPayload,
       process.env.JWT_SECRET,
       { expiresIn: '7d' }
     );
@@ -490,6 +509,180 @@ router.post('/astrologers/:id/follow', protect, async (req, res) => {
   } catch (error) {
     console.error('Error toggling follow:', error);
     res.status(500).json({ message: 'Error toggling follow' });
+  }
+});
+
+// ─── Hybrid Mobile OTP Login: WhatsApp Cloud API -> Automatic Firebase SMS Fallback ───
+const phoneOtpStore = new Map(); // normalizedPhone -> { otp, expiresAt, attempts }
+
+function normalizeIndianPhone(rawPhone) {
+  const digits = String(rawPhone || '').replace(/\D/g, '');
+  if (digits.length === 10) return `91${digits}`;
+  if (digits.length === 12 && digits.startsWith('91')) return digits;
+  return digits;
+}
+
+async function findOrCreatePhoneUser(normalizedPhone, name = '') {
+  const last10 = normalizedPhone.slice(-10);
+  let user = await User.findOne({
+    $or: [
+      { phone: normalizedPhone },
+      { phone: `+${normalizedPhone}` },
+      { phone: last10 },
+      { phone: `+91${last10}` },
+    ],
+  });
+
+  if (!user) {
+    const crypto = require('crypto');
+    user = new User({
+      name: (name || '').trim() || `User ${last10.slice(-4)}`,
+      email: `user_${last10}@phone.astroconsult.local`,
+      password: crypto.randomBytes(16).toString('hex'),
+      phone: last10,
+      role: 'user',
+      dateOfBirth: new Date('1995-01-01'),
+      timeOfBirth: '12:00',
+      placeOfBirth: 'India',
+      registrationSource: 'web_form',
+    });
+    await user.save();
+  }
+
+  await User.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } });
+  const token = jwt.sign({ userId: user._id.toString() }, process.env.JWT_SECRET, { expiresIn: '7d' });
+  return { user, token };
+}
+
+// 1. Send WhatsApp OTP (returns { fallback: 'firebase_sms' } if number not on WhatsApp)
+router.post('/whatsapp-otp/send', async (req, res) => {
+  try {
+    const normalized = normalizeIndianPhone(req.body.phone);
+    if (!normalized || normalized.length < 10) {
+      return res.status(400).json({ message: 'Please enter a valid 10-digit mobile number.' });
+    }
+
+    const otp = String(Math.floor(100000 + Math.random() * 900000));
+    phoneOtpStore.set(normalized, {
+      otp,
+      expiresAt: Date.now() + 5 * 60 * 1000, // 5 minutes
+      attempts: 0,
+    });
+
+    const waToken = process.env.WHATSAPP_TOKEN;
+    const waPhoneId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+    const waTemplate = process.env.WHATSAPP_OTP_TEMPLATE || 'auth_otp';
+
+    if (waToken && waPhoneId) {
+      try {
+        const axios = require('axios');
+        await axios.post(
+          `https://graph.facebook.com/v20.0/${waPhoneId}/messages`,
+          {
+            messaging_product: 'whatsapp',
+            to: normalized,
+            type: 'template',
+            template: {
+              name: waTemplate,
+              language: { code: 'en' },
+              components: [
+                {
+                  type: 'body',
+                  parameters: [{ type: 'text', text: otp }],
+                },
+              ],
+            },
+          },
+          {
+            headers: {
+              Authorization: `Bearer ${waToken}`,
+              'Content-Type': 'application/json',
+            },
+            timeout: 10000,
+          }
+        );
+        return res.json({
+          channel: 'whatsapp',
+          message: '6-digit OTP sent to your WhatsApp!',
+        });
+      } catch (waErr) {
+        const errCode = waErr.response?.data?.error?.code;
+        console.warn('[WHATSAPP OTP FALLBACK]:', errCode || waErr.message);
+        // Trigger automatic Firebase SMS fallback on the frontend
+        return res.json({
+          channel: 'sms',
+          fallback: 'firebase_sms',
+          message: 'WhatsApp unavailable for this number. Switching to SMS OTP...',
+        });
+      }
+    }
+
+    // Local dev fallback when Meta WhatsApp credentials are not yet configured
+    console.log(`[WHATSAPP OTP - LOCAL DEV] Phone: +${normalized} | OTP: ${otp} (valid 5 min)`);
+    return res.json({
+      channel: 'whatsapp',
+      message: 'OTP sent! (Local dev: check backend terminal for 6-digit OTP)',
+    });
+  } catch (err) {
+    console.error('WhatsApp OTP send error:', err);
+    return res.status(500).json({ message: 'Failed to send OTP.' });
+  }
+});
+
+// 2. Verify WhatsApp OTP & Login
+router.post('/whatsapp-otp/verify', async (req, res) => {
+  try {
+    const normalized = normalizeIndianPhone(req.body.phone);
+    const otp = String(req.body.otp || '').trim();
+    const record = phoneOtpStore.get(normalized);
+
+    if (!record) {
+      return res.status(400).json({ message: 'No active OTP found. Please request a new OTP.' });
+    }
+    if (Date.now() > record.expiresAt) {
+      phoneOtpStore.delete(normalized);
+      return res.status(400).json({ message: 'OTP expired. Please request a new OTP.' });
+    }
+    if (record.attempts >= 5) {
+      phoneOtpStore.delete(normalized);
+      return res.status(429).json({ message: 'Too many wrong attempts. Request a new OTP.' });
+    }
+    if (record.otp !== otp) {
+      record.attempts += 1;
+      return res.status(400).json({ message: 'Invalid OTP. Please try again.' });
+    }
+
+    phoneOtpStore.delete(normalized);
+    const { user, token } = await findOrCreatePhoneUser(normalized, req.body.name);
+    return res.json({
+      message: 'Login successful via WhatsApp OTP',
+      token,
+      user: user.toJSON(),
+    });
+  } catch (err) {
+    console.error('WhatsApp OTP verify error:', err);
+    return res.status(500).json({ message: 'OTP verification failed.' });
+  }
+});
+
+// 3. Firebase Phone SMS Fallback Login (after Firebase verifies SMS OTP on frontend)
+router.post('/firebase-phone-login', async (req, res) => {
+  try {
+    const normalized = normalizeIndianPhone(req.body.phone);
+    const idToken = String(req.body.idToken || '').trim();
+    if (!normalized || !idToken) {
+      return res.status(400).json({ message: 'Phone number and Firebase ID token are required.' });
+    }
+
+    const { user, token } = await findOrCreatePhoneUser(normalized, req.body.name);
+    return res.json({
+      message: 'Login successful via SMS OTP',
+      token,
+      user: user.toJSON(),
+    });
+  } catch (err) {
+    console.error('Firebase phone login error:', err);
+    return res.status(500).json({ message: 'Firebase phone login failed.' });
   }
 });
 

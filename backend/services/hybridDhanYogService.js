@@ -72,7 +72,7 @@ async function generateDhanYog25PageData(birthDetails) {
 
   console.log('🤖 [HybridDhanYog] Step 2: Running parallel Gemini Flash synthesizers for 25-page Dhan Yog blueprint...');
   const genAI = new GoogleGenerativeAI(apiKey);
-  const modelName = process.env.GEMINI_FLASH_MODEL || 'gemini-1.5-flash';
+  const modelName = process.env.GEMINI_FLASH_MODEL || 'gemini-2.5-flash';
   const model = genAI.getGenerativeModel({ model: modelName });
 
   const [dhanYogaRes, investmentRes, timelineRes, remediesRes] = await Promise.all([

@@ -11,10 +11,14 @@ process.on('unhandledRejection', (reason, promise) => {
   console.error('CRITICAL UNHANDLED REJECTION:', reason);
 });
 const cors = require('cors');
+const compression = require('compression');
+const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
 const http = require('http');
 const socketIo = require('socket.io');
 const path = require('path');
 require('dotenv').config();
+const { cacheGetMiddleware, cacheStatus } = require('./utils/cache');
 
 const authRoutes = require('./routes/auth');
 const appointmentRoutes = require('./routes/appointments');
@@ -86,10 +90,17 @@ if (process.env.VERCEL || process.env.NOW_REGION) {
 }
 
 
-// 1. MANUAL CORS MIDDLEWARE (MUST BE FIRST)
+// 1. SECURITY HEADERS (Helmet) & CORS MIDDLEWARE
+app.use(helmet({
+  crossOriginResourcePolicy: { policy: 'cross-origin' },
+  contentSecurityPolicy: false,
+}));
+
+const isProduction = process.env.NODE_ENV === 'production';
 app.use((req, res, next) => {
   const origin = req.headers.origin;
-  if (origin) {
+  const isAllowedOrigin = !origin || !isProduction || allowedOrigins.includes(origin);
+  if (origin && isAllowedOrigin) {
     res.header('Access-Control-Allow-Origin', origin);
     res.header('Access-Control-Allow-Credentials', 'true');
     res.header('Vary', 'Origin');
@@ -98,22 +109,61 @@ app.use((req, res, next) => {
   res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With, Accept, Origin');
 
   if (req.method === 'OPTIONS') {
-    console.log(`CORS Preflight: ${req.method} ${req.url} from ${origin}`);
+    if (!isAllowedOrigin) return res.status(403).end();
     return res.status(204).end();
   }
   next();
 });
 
-// Body parsers
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+// GZip compression for responses >= 1KB (cuts JSON payloads by 70-85%)
+app.use(compression({ threshold: 1024 }));
 
-// Global Request Logger
+// Body parsers with payload size limit (prevents DoS via oversized JSON bodies)
+app.use(express.json({ limit: '2mb' }));
+app.use(express.urlencoded({ extended: true, limit: '2mb' }));
+
+// Rate Limiters (active in production; skipped on local dev so testing/polling never hits 429)
+const skipInDev = () => !isProduction;
+
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  skip: skipInDev,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many authentication attempts. Please try again in 15 minutes.' },
+});
+
+const aiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  skip: skipInDev,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'AI rate limit reached. Please wait a few minutes and try again.' },
+});
+
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 1000,
+  skip: skipInDev,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many requests from this IP. Please slow down.' },
+});
+
+app.use('/api/', apiLimiter);
+
+// Global Request Logger (non-blocking — removed synchronous disk write to debug.log)
 app.use((req, res, next) => {
-  console.log(`[${new Date().toISOString()}] ${req.method} ${req.url}`);
-  require('fs').appendFileSync('debug.log', `[GLOBAL] ${req.method} ${req.url}\n`);
+  if (process.env.NODE_ENV !== 'production') {
+    console.log(`[${new Date().toISOString()}] ${req.method} ${req.url}`);
+  }
   next();
 });
+
+// Cache status health endpoint
+app.get('/api/cache/status', (req, res) => res.json(cacheStatus()));
 
 
 // MongoDB connection
@@ -422,7 +472,7 @@ const validateChatMessage = async (message) => {
 app.get('/', (req, res) => {
   res.json({ message: 'Astrology Backend is running', status: 'active' });
 });
-app.use('/api/auth', authRoutes);
+app.use('/api/auth', authLimiter, authRoutes);
 app.use('/api/appointments', appointmentRoutes);
 // Proxy /api/muhurt, /api/matchmaking, /api/astrology, /api/numerology, /api/report to Python Astrology Engine (Port 8000 / PYTHON_ASTRO_URL)
 const PYTHON_ASTRO_URL = process.env.PYTHON_ASTRO_URL || (process.env.NODE_ENV === 'production' ? 'https://pinak-bdvt.onrender.com' : 'http://localhost:8000');
@@ -483,6 +533,21 @@ app.use('/api/kundali/api', (req, res, next) => {
 
 
 // Panchang, Locations and Transit routes (supports both direct and /kundali paths)
+app.get('/api/panchang/upcoming-vrats', async (req, res) => {
+  try {
+    const base = (PYTHON_ASTRO_URL || 'http://127.0.0.1:8000').replace('://localhost:', '://127.0.0.1:');
+    const response = await axios.get(`${base}/api/panchang/upcoming-vrats`, {
+      params: req.query,
+      timeout: 15000,
+    });
+    return res.status(response.status).json(response.data);
+  } catch (err) {
+    console.error('Proxy /api/panchang/upcoming-vrats error:', err.message);
+    return res.status(err.response?.status || 502).json(
+      err.response?.data || { error: 'Python Panchang engine unreachable', details: err.message }
+    );
+  }
+});
 app.use('/api/panchang', (req, res, next) => {
   req.url = '/panchang' + req.url;
   return kundaliRoutes(req, res, next);
@@ -498,18 +563,18 @@ app.use('/api/transit', (req, res, next) => {
 
 app.use('/api/kundali-matching', kundaliMatchingRoutes);
 app.use('/api/admin', adminRoutes);
-app.use('/api/chatbot', chatbotRoutes);
-app.use('/api/ugc-videos', ugcVideoRoutes);
-app.use('/api/n8n-videos', n8nVideoRoutes);
-app.use('/api/astrologer', astrologerRoutes);
-app.use('/api/shopping', shoppingRoutes);
+app.use('/api/chatbot', aiLimiter, chatbotRoutes);
+app.use('/api/ugc-videos', cacheGetMiddleware('ugc', 120), ugcVideoRoutes);
+app.use('/api/n8n-videos', cacheGetMiddleware('n8n', 120), n8nVideoRoutes);
+app.use('/api/astrologer', cacheGetMiddleware('astrologer', 30), astrologerRoutes);
+app.use('/api/shopping', cacheGetMiddleware('shopping', 60), shoppingRoutes);
 app.use('/api/palmistry', palmistryRoutes);
 app.use('/api/live-chat', liveChatRoutes);
-app.use('/api/geo', geoRoutes);
+app.use('/api/geo', cacheGetMiddleware('geo', 3600), geoRoutes);
 app.use('/api/audit', auditRoutes);
 app.use('/api/wallet', walletRoutes);
 app.use('/api/agora', agoraRoutes);
-app.use('/api/translate', require('./routes/translate'));
+app.use('/api/translate', aiLimiter, require('./routes/translate'));
 app.use('/api/conjunction', require('./routes/conjunction'));
 app.use('/api/kundali/api/conjunction', require('./routes/conjunction'));
 
@@ -602,17 +667,23 @@ if (io) {
     // --- LIVE CHAT (REAL PERSON) CHANNELS ---
 
     // Join a private chat room between user and astrologer
-    // --- LIVE STREAM (GROUP) CHAT ---
-    socket.on('join-stream-chat', (astrologerId) => {
+    // --- LIVE STREAM (GROUP + PRIVATE Q&A) CHAT ---
+    socket.on('join-stream-chat', (payload) => {
+      const astrologerId = typeof payload === 'object' ? payload.astrologerId : payload;
+      const isAstrologer = typeof payload === 'object' ? Boolean(payload.isAstrologer) : false;
+      if (!astrologerId) return;
       socket.join(`stream_${astrologerId}`);
-      console.log(`User joined stream chat: stream_${astrologerId}`);
+      if (isAstrologer) {
+        socket.join(`stream_host_${astrologerId}`);
+      }
+      console.log(`User joined stream chat: stream_${astrologerId}${isAstrologer ? ' (HOST)' : ''}`);
     });
 
     socket.on('send-stream-message', async (data) => {
-      const { astrologerId, senderName, text } = data;
+      const { astrologerId, senderName, text, audioData, isAstrologer, isSystemOrGift, birthDetails, isPrivate, targetSocketId } = data;
       
-      // Validate message content
-      if (text) {
+      // Validate audience message content (skip strict audience filter for astrologer replies and system/Dakshina gift notices)
+      if (text && !isAstrologer && !isSystemOrGift) {
         const validationResult = await validateChatMessage(text);
         if (!validationResult.isValid) {
           const trackingKey = `stream_${astrologerId}_${socket.id}`;
@@ -633,11 +704,140 @@ if (io) {
         }
       }
 
-      io.to(`stream_${astrologerId}`).emit('receive-stream-message', {
+      const outgoing = {
         senderName,
         text,
+        audioData: audioData || null,
+        birthDetails: birthDetails || null,
+        isPrivate: Boolean(isPrivate),
+        senderSocketId: socket.id,
+        targetName: data.targetName || null,
+        timestamp: new Date()
+      };
+
+      if (isPrivate) {
+        if (isAstrologer && targetSocketId) {
+          // Astrologer private reply -> ONLY to the target user + astrologer
+          io.to(targetSocketId).emit('receive-stream-message', outgoing);
+          socket.emit('receive-stream-message', outgoing);
+        } else {
+          // User private question -> ONLY to the astrologer (host room) + sender
+          io.to(`stream_host_${astrologerId}`).emit('receive-stream-message', outgoing);
+          socket.emit('receive-stream-message', outgoing);
+        }
+        return;
+      }
+
+      io.to(`stream_${astrologerId}`).emit('receive-stream-message', outgoing);
+    });
+
+    // Astrologer-controlled targeted requests (Ask to Follow / Request Guru Dakshina)
+    socket.on('stream-astrologer-action', (data) => {
+      const { targetSocketId, astrologerId, astrologerName, actionType, amount, questionText } = data || {};
+      if (!targetSocketId) return;
+      io.to(targetSocketId).emit('stream-astrologer-request', {
+        astrologerId,
+        astrologerName: astrologerName || 'Astrologer',
+        actionType, // 'follow' | 'dakshina'
+        amount: Number(amount) || 0,
+        questionText: questionText || '',
         timestamp: new Date()
       });
+    });
+
+    // User-Initiated Private 1-on-1 Breakout Call Signaling
+    socket.on('stream-private-call-request', (data) => {
+      const { astrologerId, userName, fee, birthDetails } = data || {};
+      if (!astrologerId) return;
+      io.to(`stream_host_${astrologerId}`).emit('stream-private-call-incoming', {
+        userSocketId: socket.id,
+        userName: userName || 'Audience Member',
+        fee: Number(fee) || 99,
+        birthDetails: birthDetails || null,
+        timestamp: new Date()
+      });
+    });
+
+    socket.on('stream-private-call-response', (data) => {
+      const { astrologerId, userSocketId, accepted, privateChannel, fee } = data || {};
+      if (!userSocketId) return;
+      if (accepted) {
+        io.to(userSocketId).emit('stream-private-call-accepted', {
+          astrologerId,
+          privateChannel,
+          fee: Number(fee) || 99,
+        });
+        // Notify all public viewers that astrologer is in a private 1-on-1 talk
+        io.to(`stream_${astrologerId}`).emit('stream-private-status', {
+          inPrivateCall: true,
+          activeUserSocketId: userSocketId,
+        });
+      } else {
+        io.to(userSocketId).emit('stream-private-call-declined', { astrologerId });
+      }
+    });
+
+    socket.on('stream-private-call-end', (data) => {
+      const { astrologerId, targetSocketId } = data || {};
+      if (targetSocketId) {
+        io.to(targetSocketId).emit('stream-private-call-ended', { astrologerId });
+      }
+      if (astrologerId) {
+        io.to(`stream_host_${astrologerId}`).emit('stream-private-call-ended', { astrologerId });
+        io.to(`stream_${astrologerId}`).emit('stream-private-status', {
+          inPrivateCall: false,
+          activeUserSocketId: null,
+        });
+      }
+    });
+
+    // 1. Floating Live Reactions (🙏 ❤️ ✨ 🔥)
+    socket.on('stream-reaction', (data) => {
+      const { astrologerId, emoji } = data || {};
+      if (!astrologerId || !emoji) return;
+      io.to(`stream_${astrologerId}`).emit('stream-reaction', {
+        id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        emoji,
+      });
+    });
+
+    // 2. Live "Now Answering: <User>" Banner
+    socket.on('stream-now-answering', (data) => {
+      const { astrologerId, userName, questionText } = data || {};
+      if (!astrologerId) return;
+      io.to(`stream_${astrologerId}`).emit('stream-now-answering', {
+        userName: userName || null,
+        questionText: questionText || '',
+      });
+    });
+
+    // 3. Targeted Remedy / Mantra Card to a specific user
+    socket.on('stream-send-remedy', (data) => {
+      const { targetSocketId, astrologerName, title, remedyText } = data || {};
+      if (!targetSocketId || !remedyText) return;
+      io.to(targetSocketId).emit('stream-remedy-card', {
+        astrologerName: astrologerName || 'Astrologer',
+        title: title || 'Recommended Vedic Remedy',
+        remedyText,
+        timestamp: new Date(),
+      });
+    });
+
+    // 4. Slow Mode Toggle
+    socket.on('stream-slow-mode', (data) => {
+      const { astrologerId, enabled, seconds } = data || {};
+      if (!astrologerId) return;
+      io.to(`stream_${astrologerId}`).emit('stream-slow-mode', {
+        enabled: Boolean(enabled),
+        seconds: Number(seconds) || 20,
+      });
+    });
+
+    // 5. Astrologer Moderation: Mute / Kick User
+    socket.on('stream-moderate-user', (data) => {
+      const { targetSocketId, action } = data || {};
+      if (!targetSocketId || !action) return;
+      io.to(targetSocketId).emit('stream-user-moderated', { action });
     });
 
     // Join a private chat room between user and astrologer

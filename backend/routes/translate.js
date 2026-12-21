@@ -85,6 +85,54 @@ router.get('/ashtamangala/:lang', async (req, res) => {
   }
 });
 
+// POST /api/translate/astro-polish — Convert Hinglish astrologer reply into polished English or Devanagari Hindi
+router.post('/astro-polish', async (req, res) => {
+  try {
+    const { text, targetLang } = req.body || {};
+    const cleanText = String(text || '').trim();
+    if (!cleanText) {
+      return res.status(400).json({ success: false, error: 'Text is required' });
+    }
+    if (!targetLang || targetLang === 'original') {
+      return res.json({ success: true, convertedText: cleanText, fallback: false });
+    }
+
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      return res.json({ success: true, convertedText: cleanText, fallback: true, reason: 'GEMINI_API_KEY missing' });
+    }
+
+    const { GoogleGenerativeAI } = require('@google/generative-ai');
+    const genAI = new GoogleGenerativeAI(apiKey);
+    const modelName = process.env.GEMINI_FLASH_MODEL || 'gemini-2.5-flash';
+    const model = genAI.getGenerativeModel({ model: modelName });
+
+    const langInstruction =
+      targetLang === 'hi'
+        ? 'Convert this Hinglish/English Vedic astrology reply into natural, polite, grammatically correct Devanagari Hindi (हिंदी). Preserve Vedic astrology terms accurately (e.g., महादशा, अंतरदशा, लग्न, कुंडली, शनि, गुरु, योग).'
+        : 'Convert this Hinglish/Hindi Vedic astrology reply into natural, polite, grammatically correct English. Preserve authentic Vedic astrology terms (e.g., Mahadasha, Antardasha, Lagna, Kundali, Shani, Guru, Yoga).';
+
+    const prompt = `${langInstruction}\nReturn ONLY the final converted reply text with no quotes, no explanation, and no markdown.\n\nInput: ${cleanText}`;
+
+    const result = await model.generateContent(prompt);
+    const converted = result?.response?.text?.()?.trim() || cleanText;
+
+    return res.json({
+      success: true,
+      convertedText: converted.replace(/^["']|["']$/g, ''),
+      fallback: false,
+    });
+  } catch (error) {
+    console.error('Error in /api/translate/astro-polish:', error.message);
+    return res.json({
+      success: true,
+      convertedText: String(req.body?.text || '').trim(),
+      fallback: true,
+      reason: error.message,
+    });
+  }
+});
+
 // GET /api/translate/matchmaking/:lang
 router.get('/matchmaking/:lang', async (req, res) => {
   try {

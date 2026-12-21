@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { jsPDF } from 'jspdf';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import Navigation from '../components/Navigation';
 import VimshottariTable from '../components/VimshottariTable';
@@ -293,7 +294,8 @@ const KundaliHub = () => {
         timezone: birthData.timezone || 'Asia/Kolkata'
       };
 
-      const res = await fetch('http://localhost:5000/api/kundali/generate-100-page-pdf', {
+      const apiBase = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/+$/, '');
+      const res = await fetch(`${apiBase}/kundali/generate-100-page-pdf`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -329,7 +331,8 @@ const KundaliHub = () => {
         timezone: birthData.timezone || 'Asia/Kolkata'
       };
 
-      const res = await fetch('http://localhost:5000/api/kundali/generate-40-page-pdf', {
+      const apiBase = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/+$/, '');
+      const res = await fetch(`${apiBase}/kundali/generate-40-page-pdf`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -399,6 +402,121 @@ const KundaliHub = () => {
     }
   };
 
+  const buildAndDownloadDhanYogPdf = (data, profile) => {
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    const pageW = doc.internal.pageSize.getWidth();
+    const pageH = doc.internal.pageSize.getHeight();
+    const margin = 18;
+    const maxW = pageW - margin * 2;
+    let y = 24;
+
+    const addHeaderFooter = (pageNum) => {
+      doc.setDrawColor(197, 155, 39);
+      doc.setLineWidth(0.5);
+      doc.line(margin, 14, pageW - margin, 14);
+      doc.line(margin, pageH - 14, pageW - margin, pageH - 14);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+      doc.setTextColor(100, 116, 139);
+      doc.text(`25-Page Dhan Yog Wealth Blueprint | ${profile?.name || 'Native'}`, margin, 11);
+      doc.text(`Page ${pageNum}`, pageW - margin, pageH - 9, { align: 'right' });
+    };
+
+    const ensureSpace = (needed = 12) => {
+      if (y + needed > pageH - 20) {
+        doc.addPage();
+        addHeaderFooter(doc.getNumberOfPages());
+        y = 22;
+      }
+    };
+
+    const addSectionTitle = (title) => {
+      ensureSpace(16);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(13);
+      doc.setTextColor(27, 37, 75);
+      doc.text(title, margin, y);
+      y += 2;
+      doc.setDrawColor(197, 155, 39);
+      doc.setLineWidth(0.6);
+      doc.line(margin, y, pageW - margin, y);
+      y += 7;
+    };
+
+    const addBodyText = (text) => {
+      if (!text) return;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(10);
+      doc.setTextColor(51, 65, 85);
+      const clean = String(text).replace(/\*\*/g, '').replace(/#+\s?/g, '');
+      const lines = doc.splitTextToSize(clean, maxW);
+      for (const line of lines) {
+        ensureSpace(6);
+        doc.text(line, margin, y);
+        y += 5.5;
+      }
+      y += 4;
+    };
+
+    // Cover / Title Banner
+    doc.setFillColor(27, 37, 75);
+    doc.rect(0, 0, pageW, 48, 'F');
+    doc.setTextColor(245, 208, 97);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(20);
+    doc.text('DHAN YOG & WEALTH BLUEPRINT', pageW / 2, 22, { align: 'center' });
+    doc.setTextColor(255, 255, 255);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(11);
+    doc.text(`Prepared for: ${profile?.name || 'Native'}`, pageW / 2, 32, { align: 'center' });
+    doc.setFontSize(9);
+    doc.text(
+      `DOB: ${profile?.dateOfBirth || '-'}  |  TOB: ${profile?.timeOfBirth || '-'}  |  POB: ${profile?.placeOfBirth || '-'}`,
+      pageW / 2,
+      40,
+      { align: 'center' }
+    );
+
+    y = 58;
+    const summary = data.raw_astronomical_summary || {};
+    addSectionTitle('Astronomical & Wealth Baseline');
+    addBodyText(
+      `Ascendant (Lagna): ${summary.ascendant || '-'}\n` +
+      `Moon Sign (Rashi): ${summary.moon_sign || '-'}\n` +
+      `Sun Sign: ${summary.sun_sign || '-'}\n` +
+      `Birth Nakshatra: ${summary.nakshatra || '-'}\n` +
+      `Active Dasha: ${summary.active_dasha?.active_mahadasha || 'Jupiter'} Mahadasha`
+    );
+
+    if (data.pageAllocation) {
+      addSectionTitle('Report Blueprint & Page Allocation');
+      const allocText = Object.entries(data.pageAllocation)
+        .map(([k, v]) => `• ${k.replace(/_/g, ' ').toUpperCase()}: ${v}`)
+        .join('\n');
+      addBodyText(allocText);
+    }
+
+    const chapters = data.chapters || {};
+    const chapterDefs = [
+      ['Chapter 1: Classical Dhan Yogas & Wealth Houses', chapters.dhan_yogas],
+      ['Chapter 2: Investment Avenues (Stock Market, Real Estate, Business vs Job)', chapters.investment_avenues],
+      ['Chapter 3: 10-Year Financial Dasha & Transit Timeline', chapters.wealth_timeline],
+      ['Chapter 4: Sacred Wealth Remedies, Gemstones & Yantras', chapters.remedies],
+    ];
+    for (const [heading, content] of chapterDefs) {
+      if (content) {
+        doc.addPage();
+        addHeaderFooter(doc.getNumberOfPages());
+        y = 22;
+        addSectionTitle(heading);
+        addBodyText(content);
+      }
+    }
+
+    const safeName = (profile?.name || 'Native').replace(/\s+/g, '_');
+    doc.save(`Dhan_Yog_Report_${safeName}.pdf`);
+  };
+
   const handleDownloadDhanYogReport = async () => {
     if (!birthData) return;
     try {
@@ -415,7 +533,8 @@ const KundaliHub = () => {
         timezone: birthData.timezone || 'Asia/Kolkata'
       };
 
-      const res = await fetch('http://localhost:5000/api/kundali/generate-dhanyog-report', {
+      const base = API_BASE_URL || 'http://localhost:5000/api';
+      const res = await fetch(`${base}/kundali/generate-dhanyog-report`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -424,6 +543,7 @@ const KundaliHub = () => {
       const data = await res.json();
       if (data.success) {
         setDhanYogSuccessModal(data);
+        buildAndDownloadDhanYogPdf(data, payload);
       } else {
         throw new Error(data.error || 'Failed to generate Dhan Yog report');
       }
@@ -451,7 +571,8 @@ const KundaliHub = () => {
         timezone: birthData.timezone || 'Asia/Kolkata'
       };
 
-      const res = await fetch('http://localhost:5000/api/kundali/generate-remedies-report', {
+      const apiBase = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/+$/, '');
+      const res = await fetch(`${apiBase}/kundali/generate-remedies-report`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -3238,6 +3359,13 @@ const KundaliHub = () => {
                 Complete 25-page PDF compiled & ready
               </span>
               <div className="flex gap-2">
+                <button
+                  onClick={() => buildAndDownloadDhanYogPdf(dhanYogSuccessModal, birthData)}
+                  className="px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-xl transition cursor-pointer flex items-center gap-1.5"
+                >
+                  <FileText className="h-3.5 w-3.5" />
+                  Download PDF
+                </button>
                 <button
                   onClick={() => setDhanYogSuccessModal(null)}
                   className="px-5 py-2.5 bg-black hover:bg-neutral-800 text-white text-xs font-bold rounded-xl transition cursor-pointer"

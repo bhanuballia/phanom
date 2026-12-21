@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+  <defs>
+    <radialGradient id="bgGrad" cx="50%" cy="45%" r="70%">
+      <stop offset="0%" stop-color="#271c54" />
+      <stop offset="55%" stop-color="#141033" />
+      <stop offset="100%" stop-color="#09071a" />
+    </radialGradient>
+    <linearGradient id="goldText" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fde68a" />
+      <stop offset="50%" stop-color="#f59e0b" />
+      <stop offset="100%" stop-color="#d97706" />
+    </linearGradient>
+    <linearGradient id="borderGold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.7" />
+      <stop offset="50%" stop-color="#fde68a" stop-opacity="0.3" />
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.7" />
+    </linearGradient>
+  </defs>
+
+  <!-- Royal Vedic Backdrop -->
+  <rect width="1280" height="720" fill="url(#bgGrad)" />
+
+  <!-- Subtle Sacred Mandala Rings in Center -->
+  <g stroke="#f59e0b" fill="none" opacity="0.14">
+    <circle cx="640" cy="360" r="290" stroke-width="2" stroke-dasharray="10 8" />
+    <circle cx="640" cy="360" r="240" stroke-width="1.5" />
+    <circle cx="640" cy="360" r="190" stroke-width="1" stroke-dasharray="4 6" />
+  </g>
+
+  <!-- Outer Gold Frame -->
+  <rect x="24" y="24" width="1232" height="672" rx="22" fill="none" stroke="url(#borderGold)" stroke-width="2.5" />
+
+  <!-- Subtle Stars -->
+  <g fill="#fde68a" opacity="0.45">
+    <circle cx="120" cy="110" r="2.5" />
+    <circle cx="290" cy="160" r="1.8" />
+    <circle cx="980" cy="130" r="2.2" />
+    <circle cx="1150" cy="100" r="2.8" />
+    <circle cx="180" cy="590" r="2" />
+    <circle cx="1090" cy="600" r="2.5" />
+    <circle cx="640" cy="70" r="2.5" />
+  </g>
+
+  <!-- LEFT PANEL: English Welcome -->
+  <g transform="translate(62, 200)">
+    <rect x="0" y="0" width="350" height="250" rx="20" fill="#0f0b29" fill-opacity="0.72" stroke="#f59e0b" stroke-opacity="0.45" stroke-width="1.5" />
+    <text x="175" y="56" text-anchor="middle" font-family="Georgia, serif" font-size="22" font-weight="bold" fill="#fde68a" letter-spacing="2">ॐ ASTROLOGY LIVE ॐ</text>
+    <line x1="65" y1="74" x2="285" y2="74" stroke="#f59e0b" stroke-opacity="0.5" stroke-width="1.5" />
+    <text x="175" y="130" text-anchor="middle" font-family="Georgia, serif" font-size="30" font-weight="bold" fill="#ffffff">Welcome To</text>
+    <text x="175" y="182" text-anchor="middle" font-family="Georgia, serif" font-size="36" font-weight="bold" fill="url(#goldText)">AstroJi Consult</text>
+    <text x="175" y="222" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="14" fill="#cbd5e1" letter-spacing="1.5">VEDIC WISDOM • LIVE GUIDANCE</text>
+  </g>
+
+  <!-- RIGHT PANEL: Hindi Welcome -->
+  <g transform="translate(868, 200)">
+    <rect x="0" y="0" width="350" height="250" rx="20" fill="#0f0b29" fill-opacity="0.72" stroke="#f59e0b" stroke-opacity="0.45" stroke-width="1.5" />
+    <text x="175" y="56" text-anchor="middle" font-family="Segoe UI, Nirmala UI, sans-serif" font-size="22" font-weight="bold" fill="#fde68a">॥ श्री गणेशाय नमः ॥</text>
+    <line x1="65" y1="74" x2="285" y2="74" stroke="#f59e0b" stroke-opacity="0.5" stroke-width="1.5" />
+    <text x="175" y="128" text-anchor="middle" font-family="Segoe UI, Nirmala UI, sans-serif" font-size="28" font-weight="bold" fill="url(#goldText)">AstroJi Consult में</text>
+    <text x="175" y="176" text-anchor="middle" font-family="Segoe UI, Nirmala UI, sans-serif" font-size="28" font-weight="bold" fill="#ffffff">आपका हार्दिक स्वागत है</text>
+    <text x="175" y="222" text-anchor="middle" font-family="Segoe UI, Nirmala UI, sans-serif" font-size="15" fill="#cbd5e1">वैदिक ज्योतिष • लाइव परामर्श</text>
+  </g>
+</svg>

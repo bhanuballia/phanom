@@ -37,7 +37,7 @@ const KundaliMatching = () => {
       try {
         const response = await adminAPI.getLordGaneshaImage();
         if (response.data.imageUrl) {
-          const baseUrl = 'http://localhost:5000';
+          const baseUrl = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/api\/?$/, '');
           const fullImageUrl = `${baseUrl}${response.data.imageUrl}`;
           setLordGaneshaImage(fullImageUrl);
         }
@@ -50,7 +50,7 @@ const KundaliMatching = () => {
       try {
         const response = await adminAPI.getKundaliMatchingBackground();
         if (response.data.imageUrl) {
-          const baseUrl = 'http://localhost:5000';
+          const baseUrl = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/api\/?$/, '');
           const fullImageUrl = `${baseUrl}${response.data.imageUrl}`;
           setBackgroundImage(fullImageUrl);
         }
