@@ -212,7 +212,7 @@ const AstrologerLogin = () => {
         {/* Right Section: Welcome Image */}
         <div className="bg-white/10 backdrop-blur-lg rounded-2xl shadow-xl border border-white/20 overflow-hidden min-h-[320px]">
           <img
-            src="/images/welcome.png"
+            src="/images/shekar.png"
             alt="Welcome to Astrologer Portal"
             className="w-full h-full object-cover"
           />
