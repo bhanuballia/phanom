@@ -2,8 +2,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom';
 import LiveAstrologerToast from '../components/LiveAstrologerToast';
 import UpcomingVratModal from '../components/UpcomingVratModal';
+import BabyKundaliModal from '../components/BabyKundaliModal';
+import StudentKundaliModal from '../components/StudentKundaliModal';
 import {
   ArrowRight,
+  Baby,
   BookOpen,
   Bot,
   Building2,
@@ -164,6 +167,11 @@ const heroShortcutItems = [
     icon: ScrollText
   },
   {
+    label: 'Baby Kundali',
+    action: 'babyKundaliModal',
+    icon: Baby
+  },
+  {
     label: 'Horoscope',
     path: '/zodiac',
     icon: Sun
@@ -306,7 +314,8 @@ const exploreServices = [
   { name: 'Videos', path: '/community-videos', icon: PlayCircle, color: 'from-blue-500 to-indigo-600' },
   { name: 'Contact Us', path: '/contact', icon: PhoneCall, color: 'from-slate-500 to-slate-700' },
   { name: 'Shop', path: '/shop', icon: ShoppingBag, color: 'from-amber-500 to-rose-500' },
-  { name: 'Live Chat', path: '/live-chat', icon: MessageCircle, color: 'from-teal-500 to-emerald-600' }
+  { name: 'Live Chat', path: '/live-chat', icon: MessageCircle, color: 'from-teal-500 to-emerald-600' },
+  { name: 'AI Astrologer', path: '/ai-astrologer', icon: Bot, color: 'from-purple-600 to-indigo-600' }
 ];
 
 
@@ -608,6 +617,8 @@ const Home = () => {
   const [isLiveAstroHovered, setIsLiveAstroHovered] = useState(false);
   const [liveChoiceModal, setLiveChoiceModal] = useState({ open: false, astrologer: null });
   const [showOurAstrologersModal, setShowOurAstrologersModal] = useState(false);
+  const [showBabyKundaliModal, setShowBabyKundaliModal] = useState(false);
+  const [showStudentKundaliModal, setShowStudentKundaliModal] = useState(false);
   useEffect(() => {
     if (isLiveAstroHovered) return;
     const interval = setInterval(() => {
@@ -1100,6 +1111,20 @@ const Home = () => {
                   </>
                 );
 
+                if (item.action === 'babyKundaliModal') {
+                  return (
+                    <button
+                      key={item.label}
+                      type="button"
+                      onClick={() => setShowBabyKundaliModal(true)}
+                      className="group inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs sm:text-[13px] font-bold bg-gradient-to-r from-rose-500 via-orange-500 to-amber-500 hover:from-rose-600 hover:to-amber-600 border border-amber-300 text-white shadow-sm hover:shadow-md transition-all whitespace-nowrap cursor-pointer"
+                    >
+                      <IconComponent className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-yellow-100 group-hover:scale-110 transition-transform shrink-0" />
+                      <span>👶 {t(item.label)}</span>
+                    </button>
+                  );
+                }
+
                 if (item.action === 'ourAstrologersModal') {
                   return (
                     <button
@@ -1205,10 +1230,17 @@ const Home = () => {
                 </Link>
 
                 <div className="relative w-full bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xl shadow-slate-100">
-                  <div className="mb-3.5">
-                    <span className="text-[16px] font-bold text-amber-600 uppercase tracking-wider block mb-1">
+                  <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[16px] font-bold text-amber-600 uppercase tracking-wider">
                       {t('Kundali Prediction')}
                     </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowStudentKundaliModal(true)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-gradient-to-r from-indigo-600 via-blue-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white shadow-sm hover:shadow-md transition cursor-pointer"
+                    >
+                      <span>🎓 Child Study &amp; Career</span>
+                    </button>
                   </div>
 
                   <form onSubmit={handleQuickPreviewSubmit} className="space-y-3">
@@ -1918,6 +1950,8 @@ const Home = () => {
                         <Link
                           key={item.path}
                           to={item.path}
+                          target={item.path === '/ai-astrologer' ? '_blank' : undefined}
+                          rel={item.path === '/ai-astrologer' ? 'noopener noreferrer' : undefined}
                           className="group border-r border-b border-amber-200/90 flex items-center focus:outline-none"
                         >
                           {innerTile}
@@ -2975,6 +3009,17 @@ const Home = () => {
         </div>
       )}
       {/* Our Astrologers 4-Option Popup Modal */}
+      <BabyKundaliModal
+        isOpen={showBabyKundaliModal}
+        onClose={() => setShowBabyKundaliModal(false)}
+        parentName={user?.name || ''}
+      />
+
+      <StudentKundaliModal
+        isOpen={showStudentKundaliModal}
+        onClose={() => setShowStudentKundaliModal(false)}
+      />
+
       {showOurAstrologersModal && (
         <div
           className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"

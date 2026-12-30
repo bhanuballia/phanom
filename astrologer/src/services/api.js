@@ -49,6 +49,18 @@ class AstrologerAPI {
 
     const headers = { ...options.headers };
 
+    // Persistent per-browser Device ID for Astrologer Device Lock
+    try {
+      let deviceId = localStorage.getItem('astrologerDeviceId');
+      if (!deviceId) {
+        deviceId = (typeof crypto !== 'undefined' && crypto.randomUUID)
+          ? crypto.randomUUID()
+          : `dev_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+        localStorage.setItem('astrologerDeviceId', deviceId);
+      }
+      headers['x-device-id'] = deviceId;
+    } catch { /* ignore storage errors */ }
+
     // Only set application/json if not sending FormData
     if (!(options.body instanceof FormData)) {
       headers['Content-Type'] = 'application/json';

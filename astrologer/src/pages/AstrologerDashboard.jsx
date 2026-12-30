@@ -938,8 +938,12 @@ const AstrologerDashboard = () => {
                     const baseToolsUrl = window.location.hostname === 'localhost'
                       ? 'http://localhost:5173'
                       : 'https://pinak-1.onrender.com';
-                    const targetUrl = profile?.name
-                      ? `${baseToolsUrl}/?astrologer=${encodeURIComponent(profile.name)}`
+                    const astroImg = profile?.profileImage || profile?.image || profile?.avatar || '';
+                    const astroParams = new URLSearchParams();
+                    if (profile?.name) astroParams.set('astrologer', profile.name);
+                    if (astroImg) astroParams.set('astrologer_image', astroImg);
+                    const targetUrl = astroParams.toString()
+                      ? `${baseToolsUrl}/?${astroParams.toString()}`
                       : baseToolsUrl;
 
                     // Open the window synchronously first to bypass browser popup blockers

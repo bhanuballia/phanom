@@ -74,8 +74,65 @@ Provide a comprehensive, authentic remedial blueprint:
 5. Behavioral & Daana (Charity) Codes: Feeding animals, Thursday/Friday daana rules to permanently clear financial obstructions.`;
 }
 
+function buildNatalBaselineAndWealthHousesPrompt(aiContext) {
+  const { native, planetary_summary, key_houses } = aiContext;
+  return `You are a master Vedic Astrologer authoring Section 1 & 2 (Planetary Coordinates, D1 Natal Baseline & Wealth Houses Deep Dive) of a 25-page Dhan Yog Wealth Blueprint for:
+Client: ${native.name} (${native.gender}) | Lagna: ${native.ascendant_sign} | Moon: ${native.moon_sign} | Sun: ${native.sun_sign} | Nakshatra: ${native.nakshatra}
+Planetary Positions: ${JSON.stringify(planetary_summary)}
+Key Wealth Houses: ${JSON.stringify(key_houses)}
+
+Deliver a thorough, structured analysis covering:
+1. Natal D1 Rasi Baseline & Planetary Coordinates: Summarize Lagna strength, Lagna Lord placement, Moon mental-financial stability, and key planetary dignities.
+2. 2nd House (Dhana Bhava — Accumulated Wealth & Family Assets): Lord placement, occupants, aspects, and savings retention.
+3. 5th House (Purva Punya — Speculation, Intelligence & Investments): Lord strength and capacity for smart investments.
+4. 9th House (Bhagya Bhava — Fortune & Divine Grace): How luck and dharma multiply wealth.
+5. 11th House (Labha Bhava — Income Streams & Recurring Gains): Earning capacity, network gains, and fulfillment of financial desires.`;
+}
+
+function buildD2HoraAnalysisPrompt(aiContext) {
+  const { native, planetary_summary } = aiContext;
+  return `You are a specialist in Parashari Divisional Charts authoring the D2 (Hora) Chart Analysis section of a 25-page Dhan Yog Report for:
+Client: ${native.name} | Lagna: ${native.ascendant_sign} | Moon: ${native.moon_sign}
+Planetary Positions: ${JSON.stringify(planetary_summary)}
+
+Provide a deep D2 Hora financial breakdown:
+1. Sun Hora (Leo / Surya Hora) vs. Moon Hora (Cancer / Chandra Hora) Balance: Explain whether the native's wealth comes primarily through self-effort/enterprise (Sun Hora) or supportive partnerships/steady flow (Moon Hora).
+2. Benefic vs. Malefic Placements in Hora: How Jupiter, Venus, Mercury, Sun, Moon, Mars, and Saturn shape liquid cashflow and asset growth.
+3. Practical Wealth Strategy Based on Hora Dominance: Actionable guidance for maximizing income according to the native's Hora profile.`;
+}
+
+function buildD10D11CareerGainsPrompt(aiContext) {
+  const { native, planetary_summary, key_houses } = aiContext;
+  return `You are authoring the D10 (Dashamsha — Career Wealth) & D11 (Rudramsha — Recurring Gains) section of a 25-page Dhan Yog Report for:
+Client: ${native.name} | Lagna: ${native.ascendant_sign} | Moon: ${native.moon_sign}
+Planetary Summary: ${JSON.stringify(planetary_summary)}
+Key Houses: ${JSON.stringify(key_houses)}
+
+Provide an exhaustive professional wealth analysis:
+1. D10 Dashamsha Career Wealth Trajectory: Authority, leadership roles, high-earning industries, and professional status.
+2. D11 Rudramsha (Ekadashamsha) Recurring Gains: Passive income, unearned windfalls, scaling business revenue, and long-term prosperity.
+3. Synergy Between Career (10th) and Gains (11th): How to convert hard work into compounding wealth.`;
+}
+
+function buildSarvashtakavargaFinancePrompt(aiContext) {
+  const { native, planetary_summary, key_houses } = aiContext;
+  return `You are authoring the Sarvashtakavarga (SAV) Financial Potential section of a 25-page Dhan Yog Report for:
+Client: ${native.name} | Lagna: ${native.ascendant_sign} | Moon: ${native.moon_sign}
+Planetary Summary: ${JSON.stringify(planetary_summary)}
+Key Houses: ${JSON.stringify(key_houses)}
+
+Provide a detailed Ashtakavarga financial assessment:
+1. 11th House (Gains) vs. 12th House (Expenses) Bindu Balance: Analyze net savings velocity and whether income naturally outpaces expenditure.
+2. 2nd House (Accumulation) & 10th House (Career) Bindu Strength: Capacity to build generational reserves and sustain career momentum.
+3. Transit Activation Through High-Bindu Signs: How Jupiter and Saturn transiting high-bindu houses trigger major financial breakthroughs.`;
+}
+
 module.exports = {
+  buildNatalBaselineAndWealthHousesPrompt,
   buildDhanYogaDeconstructionPrompt,
+  buildD2HoraAnalysisPrompt,
+  buildD10D11CareerGainsPrompt,
+  buildSarvashtakavargaFinancePrompt,
   buildInvestmentAvenuesPrompt,
   buildWealthTimelinePrompt,
   buildWealthRemediesPrompt

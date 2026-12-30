@@ -26,6 +26,8 @@ router.get('/astrologers', adminController.getAllAstrologers);
 router.get('/astrologers/:id', adminController.getAstrologerById);
 router.put('/astrologers/:id', adminController.updateAstrologer);
 router.delete('/astrologers/:id', adminController.deleteAstrologer);
+router.post('/astrologers/:id/reset-device', adminController.resetAstrologerDeviceLock);
+router.post('/reindex-rag', adminController.reindexVedicRag);
 
 // Appointment Management
 router.get('/appointments', adminController.getAllAppointments);

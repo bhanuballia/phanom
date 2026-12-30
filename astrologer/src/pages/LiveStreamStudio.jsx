@@ -143,6 +143,7 @@ const LiveStreamStudio = () => {
   // Top 6 Features State: Earnings Tracker, Slow Mode, Quick Remedy Modal
   const [sessionEarnings, setSessionEarnings] = useState({ total: 0, gifts: 0, privateCalls: 0 });
   const [slowModeEnabled, setSlowModeEnabled] = useState(false);
+  const [privateMsgPrice, setPrivateMsgPrice] = useState(15);
   const [remedyModalTarget, setRemedyModalTarget] = useState(null); // { senderSocketId, senderName }
   const [customRemedyText, setCustomRemedyText] = useState('');
 
@@ -176,6 +177,7 @@ const LiveStreamStudio = () => {
   const [showChandraTransits, setShowChandraTransits] = useState(true);
   const [hoveredChandraHouse, setHoveredChandraHouse] = useState(null);
   const [showD9Modal, setShowD9Modal] = useState(false);
+  const [showNavtaraModal, setShowNavtaraModal] = useState(false);
   const [hoveredD9House, setHoveredD9House] = useState(null);
   const [showBasicDetailsModal, setShowBasicDetailsModal] = useState(false);
   const [numerologyModal, setNumerologyModal] = useState(null);
@@ -587,7 +589,7 @@ const LiveStreamStudio = () => {
     setIncomingPrivateCall(null);
     try {
       // Leave public Agora channel so public viewers cannot hear/see
-      await client.leave().catch(() => {});
+      await client.leave().catch(() => { });
       const tokenRes = await api.getAgoraToken(privateChannel, 'publisher', 0);
       await client.join(APP_ID.trim(), privateChannel, tokenRes.token, null);
       if (localTracks.audioTrack && localTracks.videoTrack) {
@@ -627,7 +629,7 @@ const LiveStreamStudio = () => {
     const targetSock = activePrivateCall.userSocketId;
     setActivePrivateCall(null);
     try {
-      await client.leave().catch(() => {});
+      await client.leave().catch(() => { });
       socket.emit('stream-private-call-end', {
         astrologerId: profile._id,
         targetSocketId: targetSock,
@@ -635,7 +637,7 @@ const LiveStreamStudio = () => {
       // Rejoin public live stream channel seamlessly
       const tokenRes = await api.getAgoraToken(String(profile._id), 'publisher', 0);
       await client.join(APP_ID.trim(), String(profile._id), tokenRes.token, null);
-      await client.enableDualStream().catch(() => {});
+      await client.enableDualStream().catch(() => { });
       if (localTracks.audioTrack && localTracks.videoTrack) {
         await client.publish([localTracks.audioTrack, localTracks.videoTrack]);
       }
@@ -704,7 +706,7 @@ const LiveStreamStudio = () => {
     try {
       // Mute public Agora mic while recording private voice note so public viewers cannot hear
       if (localTracks.audioTrack) {
-        await localTracks.audioTrack.setEnabled(false).catch(() => {});
+        await localTracks.audioTrack.setEnabled(false).catch(() => { });
       }
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const recorder = new MediaRecorder(stream);
@@ -724,7 +726,7 @@ const LiveStreamStudio = () => {
         stream.getTracks().forEach((t) => t.stop());
         // Restore public Agora mic
         if (localTracks.audioTrack) {
-          await localTracks.audioTrack.setEnabled(true).catch(() => {});
+          await localTracks.audioTrack.setEnabled(true).catch(() => { });
         }
         const blob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
         if (blob.size < 500) return;
@@ -765,7 +767,7 @@ const LiveStreamStudio = () => {
     } catch (err) {
       console.error('Private voice note error:', err);
       if (localTracks.audioTrack) {
-        await localTracks.audioTrack.setEnabled(true).catch(() => {});
+        await localTracks.audioTrack.setEnabled(true).catch(() => { });
       }
       setIsRecordingPrivateAudio(false);
       alert('Could not access microphone for private voice note: ' + (err.message || err));
@@ -879,8 +881,12 @@ const LiveStreamStudio = () => {
       window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
         ? 'http://localhost:5173'
         : 'https://pinak-1.onrender.com';
-    const targetUrl = profile?.name
-      ? `${baseToolsUrl}/?astrologer=${encodeURIComponent(profile.name)}`
+    const astroImg = profile?.profileImage || profile?.image || profile?.avatar || '';
+    const astroParams = new URLSearchParams();
+    if (profile?.name) astroParams.set('astrologer', profile.name);
+    if (astroImg) astroParams.set('astrologer_image', astroImg);
+    const targetUrl = astroParams.toString()
+      ? `${baseToolsUrl}/?${astroParams.toString()}`
       : baseToolsUrl;
 
     const win = window.open('about:blank', '_blank');
@@ -1058,11 +1064,10 @@ const LiveStreamStudio = () => {
               <button
                 type="button"
                 onClick={toggleAudio}
-                className={`px-4 h-11 rounded-full flex items-center justify-center gap-2 text-xs font-bold border transition cursor-pointer ${
-                  isAudioMuted
+                className={`px-4 h-11 rounded-full flex items-center justify-center gap-2 text-xs font-bold border transition cursor-pointer ${isAudioMuted
                     ? 'bg-red-600 hover:bg-red-500 text-white border-red-400'
                     : 'bg-slate-800 hover:bg-slate-700 text-white border-white/10'
-                }`}
+                  }`}
                 title={isAudioMuted ? 'Unmute Microphone' : 'Mute Microphone'}
               >
                 {isAudioMuted ? <><MicOff className="w-4 h-4" /> Unmute</> : <><Mic className="w-4 h-4" /> Mute</>}
@@ -1070,11 +1075,10 @@ const LiveStreamStudio = () => {
               <button
                 type="button"
                 onClick={toggleVideo}
-                className={`px-4 h-11 rounded-full flex items-center justify-center gap-2 text-xs font-bold border transition cursor-pointer ${
-                  isVideoOff
+                className={`px-4 h-11 rounded-full flex items-center justify-center gap-2 text-xs font-bold border transition cursor-pointer ${isVideoOff
                     ? 'bg-red-600 hover:bg-red-500 text-white border-red-400'
                     : 'bg-slate-800 hover:bg-slate-700 text-white border-white/10'
-                }`}
+                  }`}
                 title={isVideoOff ? 'Turn Camera On' : 'Turn Camera Off'}
               >
                 {isVideoOff ? <><VideoOff className="w-4 h-4" /> Cam Off</> : <><Video className="w-4 h-4" /> Camera</>}
@@ -1125,15 +1129,48 @@ const LiveStreamStudio = () => {
                     socket.emit('stream-slow-mode', { astrologerId: profile._id, enabled: next, seconds: 20 });
                   }
                 }}
-                className={`text-[11px] font-bold px-2 py-1 rounded-lg border transition cursor-pointer ${
-                  slowModeEnabled
+                className={`text-[11px] font-bold px-2 py-1 rounded-lg border transition cursor-pointer ${slowModeEnabled
                     ? 'bg-amber-500 text-slate-950 border-amber-300'
                     : 'bg-slate-800 text-slate-300 border-white/10 hover:bg-slate-700'
-                }`}
+                  }`}
                 title="Toggle 20-second Slow Mode for audience chat"
               >
                 🐢 {slowModeEnabled ? 'Slow: 20s' : 'Slow'}
               </button>
+              <div
+                className="flex items-center gap-1 bg-purple-950/70 border border-purple-400/40 rounded-lg px-2 py-0.5 text-[11px] text-purple-200"
+                title="Private message fee per message (Minimum ₹15)"
+              >
+                <span className="font-bold whitespace-nowrap">🔒 ₹</span>
+                <input
+                  type="number"
+                  min={15}
+                  step={1}
+                  value={privateMsgPrice}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setPrivateMsgPrice(val === '' ? '' : Number(val));
+                  }}
+                  onBlur={() => {
+                    const safe = Math.max(15, Math.floor(Number(privateMsgPrice) || 15));
+                    setPrivateMsgPrice(safe);
+                    if (socket && profile) {
+                      socket.emit('stream-private-msg-price', { astrologerId: profile._id, price: safe });
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      const safe = Math.max(15, Math.floor(Number(privateMsgPrice) || 15));
+                      setPrivateMsgPrice(safe);
+                      if (socket && profile) {
+                        socket.emit('stream-private-msg-price', { astrologerId: profile._id, price: safe });
+                      }
+                    }
+                  }}
+                  className="w-12 bg-slate-900 text-white text-center font-bold rounded px-1 py-0.5 border border-purple-400/30 focus:outline-none focus:border-amber-400"
+                />
+                <span className="text-[10px] text-purple-300">/msg</span>
+              </div>
               <button
                 type="button"
                 onClick={() => setIsChatExpanded((prev) => !prev)}
@@ -1488,11 +1525,10 @@ const LiveStreamStudio = () => {
                     key={opt.id}
                     type="button"
                     onClick={() => setReplyTargetLang(opt.id)}
-                    className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
-                      replyTargetLang === opt.id
+                    className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer ${replyTargetLang === opt.id
                         ? 'bg-amber-500 text-slate-950 border-amber-300'
                         : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/15'
-                    }`}
+                      }`}
                   >
                     {opt.label}
                   </button>
@@ -1520,11 +1556,10 @@ const LiveStreamStudio = () => {
                   <button
                     type="button"
                     onClick={togglePrivateVoiceNote}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
-                      isRecordingPrivateAudio
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${isRecordingPrivateAudio
                         ? 'bg-red-600 text-white animate-pulse'
                         : 'bg-purple-600 hover:bg-purple-500 text-white'
-                    }`}
+                      }`}
                     title="Record a WhatsApp-style Private Voice Note (public mic auto-mutes while recording)"
                   >
                     {isRecordingPrivateAudio ? `⏹ Send Voice (${40 - privateAudioSeconds}s)` : '🎙️ Voice Note (Max 40s)'}
@@ -1701,7 +1736,7 @@ const LiveStreamStudio = () => {
         return (
           <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex flex-col xl:flex-row items-center xl:items-stretch justify-center gap-4 p-3 sm:p-4 overflow-y-auto">
             <div
-              className={`bg-slate-900 border border-amber-400/40 rounded-3xl w-full max-h-[96vh] flex flex-col shadow-2xl overflow-hidden text-white transition-all duration-300 ${showDasha5Modal || showChandraModal || showD9Modal || showBasicDetailsModal ? 'xl:w-[54%] max-w-4xl' : 'max-w-4xl'
+              className={`bg-slate-900 border border-amber-400/40 rounded-3xl w-full max-h-[96vh] flex flex-col shadow-2xl overflow-hidden text-white transition-all duration-300 ${showDasha5Modal || showChandraModal || showD9Modal || showBasicDetailsModal || showNavtaraModal ? 'xl:w-[54%] max-w-4xl' : 'max-w-4xl'
                 }`}
             >
               {/* Popup Header */}
@@ -1733,6 +1768,7 @@ const LiveStreamStudio = () => {
                       setShowChandraModal(false);
                       setShowD9Modal(false);
                       setShowBasicDetailsModal(false);
+                      setShowNavtaraModal(false);
                       setQuickKundaliModal(null);
                     }}
                     className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition cursor-pointer"
@@ -2149,6 +2185,7 @@ const LiveStreamStudio = () => {
                           setShowDasha5Modal(false);
                           setShowChandraModal(false);
                           setShowD9Modal(false);
+                          setShowNavtaraModal(false);
                           setShowBasicDetailsModal((prev) => !prev);
                         }}
                         className={`px-3.5 py-2 rounded-xl font-bold text-xs transition cursor-pointer flex items-center gap-1.5 shadow-md ${showBasicDetailsModal
@@ -2157,6 +2194,22 @@ const LiveStreamStudio = () => {
                           }`}
                       >
                         📋 {showBasicDetailsModal ? 'Hide Basic Details' : 'Basic Details'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowDasha5Modal(false);
+                          setShowChandraModal(false);
+                          setShowD9Modal(false);
+                          setShowBasicDetailsModal(false);
+                          setShowNavtaraModal((prev) => !prev);
+                        }}
+                        className={`px-3.5 py-2 rounded-xl font-bold text-xs transition cursor-pointer flex items-center gap-1.5 shadow-md ${showNavtaraModal
+                          ? 'bg-amber-700 text-amber-100 border border-amber-400/50'
+                          : 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                          }`}
+                      >
+                        ☸️ {showNavtaraModal ? 'Hide Navtara Chakra' : 'Navtara Chakra'}
                       </button>
                     </>
                   )}
@@ -2167,6 +2220,8 @@ const LiveStreamStudio = () => {
                     setShowDasha5Modal(false);
                     setShowChandraModal(false);
                     setShowD9Modal(false);
+                    setShowBasicDetailsModal(false);
+                    setShowNavtaraModal(false);
                     setQuickKundaliModal(null);
                   }}
                   className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition cursor-pointer"
@@ -2940,6 +2995,131 @@ const LiveStreamStudio = () => {
                       className="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs transition cursor-pointer"
                     >
                       Close Dasha
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* NAVTARA CHAKRA POPUP WINDOW (Complete 27-Nakshatra Navtara Table) */}
+            {showNavtaraModal && (() => {
+              const NAVTARA_NAKSHATRAS = [
+                { name: 'Ashwini', lord: 'Ketu' },
+                { name: 'Bharani', lord: 'Venus' },
+                { name: 'Krittika', lord: 'Sun' },
+                { name: 'Rohini', lord: 'Moon' },
+                { name: 'Mrigashira', lord: 'Mars' },
+                { name: 'Ardra', lord: 'Rahu' },
+                { name: 'Punarvasu', lord: 'Jupiter' },
+                { name: 'Pushya', lord: 'Saturn' },
+                { name: 'Ashlesha', lord: 'Mercury' },
+                { name: 'Magha', lord: 'Ketu' },
+                { name: 'Purva Phalguni', lord: 'Venus' },
+                { name: 'Uttara Phalguni', lord: 'Sun' },
+                { name: 'Hasta', lord: 'Moon' },
+                { name: 'Chitra', lord: 'Mars' },
+                { name: 'Swati', lord: 'Rahu' },
+                { name: 'Vishakha', lord: 'Jupiter' },
+                { name: 'Anuradha', lord: 'Saturn' },
+                { name: 'Jyeshtha', lord: 'Mercury' },
+                { name: 'Mula', lord: 'Ketu' },
+                { name: 'Purva Ashadha', lord: 'Venus' },
+                { name: 'Uttara Ashadha', lord: 'Sun' },
+                { name: 'Shravana', lord: 'Moon' },
+                { name: 'Dhanishta', lord: 'Mars' },
+                { name: 'Shatabhisha', lord: 'Rahu' },
+                { name: 'Purva Bhadrapada', lord: 'Jupiter' },
+                { name: 'Uttara Bhadrapada', lord: 'Saturn' },
+                { name: 'Revati', lord: 'Mercury' },
+              ];
+              const NAVTARA_TARAS = [
+                { id: 1, name: 'JANMA', icon: '👤', badge: 'MIXED / SELF', badgeColor: '#2563eb' },
+                { id: 2, name: 'SAMPAT', icon: '🪙', badge: 'FAVORABLE', badgeColor: '#15803d' },
+                { id: 3, name: 'VIPAT', icon: '🛡️', badge: 'AVOID', badgeColor: '#b91c1c' },
+                { id: 4, name: 'KSHEMA', icon: '🌿', badge: 'FAVORABLE', badgeColor: '#15803d' },
+                { id: 5, name: 'PRATYARI', icon: '🚧', badge: 'AVOID', badgeColor: '#b91c1c' },
+                { id: 6, name: 'SADHAKA', icon: '🏆', badge: 'FAVORABLE', badgeColor: '#15803d' },
+                { id: 7, name: 'NAIDHANA', icon: '⚠️', badge: 'HIGHLY UNFAVORABLE', badgeColor: '#7f1d1d' },
+                { id: 8, name: 'MITRA', icon: '🤝', badge: 'FAVORABLE', badgeColor: '#0284c7' },
+                { id: 9, name: 'ATI-MITRA', icon: '🌟', badge: 'VERY FAVORABLE', badgeColor: '#b45309' },
+              ];
+              const moonLonNorm = ((getLon('Moon') % 360) + 360) % 360;
+              const janmaIdx = Math.floor(moonLonNorm / (360 / 27)) % 27;
+              const birthNak = NAVTARA_NAKSHATRAS[janmaIdx];
+
+              return (
+                <div className="bg-white border border-amber-400/60 rounded-3xl w-full xl:w-[46%] max-w-3xl max-h-[96vh] flex flex-col shadow-2xl overflow-hidden text-slate-900">
+                  <div className="px-5 py-3 bg-gradient-to-r from-indigo-950 via-slate-900 to-amber-950/80 border-b border-slate-200 flex items-center justify-between shrink-0">
+                    <div>
+                      <h3 className="text-base font-extrabold text-amber-300 flex items-center gap-2">
+                        ☸️ Navtara Chakra — {quickKundaliModal.userName}
+                      </h3>
+                      <p className="text-[11px] text-slate-200 mt-0.5">
+                        Complete 27-Nakshatra Navtara Table (From Birth Nakshatra:{' '}
+                        <span className="text-indigo-900 bg-indigo-100 px-1.5 py-0.5 rounded font-bold">
+                          {birthNak.name}
+                        </span>)
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowNavtaraModal(false)}
+                      className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition cursor-pointer"
+                      title="Close Navtara Chakra"
+                    >
+                      <X className="w-5 h-5" />
+                    </button>
+                  </div>
+
+                  <div className="p-4 overflow-auto flex-1">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="border-b border-slate-300 bg-slate-100 text-slate-900 uppercase text-[11px]">
+                          <th className="py-2.5 px-2.5">Tara</th>
+                          <th className="py-2.5 px-2.5">Nature</th>
+                          <th className="py-2.5 px-2.5">1st Cycle (1–9)</th>
+                          <th className="py-2.5 px-2.5">2nd Cycle (10–18)</th>
+                          <th className="py-2.5 px-2.5">3rd Cycle (19–27)</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {NAVTARA_TARAS.map((tara, tIdx) => {
+                          const c1 = NAVTARA_NAKSHATRAS[(janmaIdx + tIdx) % 27];
+                          const c2 = NAVTARA_NAKSHATRAS[(janmaIdx + tIdx + 9) % 27];
+                          const c3 = NAVTARA_NAKSHATRAS[(janmaIdx + tIdx + 18) % 27];
+                          return (
+                            <tr key={tara.id} className="border-b border-slate-200 hover:bg-amber-50/60 transition">
+                              <td className="py-2.5 px-2.5 font-bold text-slate-900 whitespace-nowrap">
+                                {tara.icon} {tara.id}. {tara.name}
+                              </td>
+                              <td className="py-2.5 px-2.5 whitespace-nowrap">
+                                <span
+                                  className="px-2 py-0.5 rounded-full text-[10px] font-bold text-white"
+                                  style={{ backgroundColor: tara.badgeColor }}
+                                >
+                                  {tara.badge}
+                                </span>
+                              </td>
+                              {[c1, c2, c3].map((nak, ci) => (
+                                <td key={ci} className="py-2.5 px-2.5 whitespace-nowrap text-slate-800 font-medium">
+                                  {nak.name}{' '}
+                                  <span className="text-slate-500 text-[10px]">({nak.lord})</span>
+                                </td>
+                              ))}
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => setShowNavtaraModal(false)}
+                      className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition cursor-pointer"
+                    >
+                      Close Navtara
                     </button>
                   </div>
                 </div>

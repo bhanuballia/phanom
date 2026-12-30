@@ -268,8 +268,18 @@ router.post('/login', async (req, res) => {
       return res.status(500).json({ message: 'Server configuration error: Missing Secret' });
     }
 
-    // Single-session lock for astrologers + login audit metadata
+    // Single-session lock + Approved Device Binding for astrologers
     const crypto = require('crypto');
+    const incomingDeviceId = String(req.body.deviceId || req.headers['x-device-id'] || '').trim();
+    if (user.role === 'astrologer' && incomingDeviceId) {
+      if (user.trustedDeviceId && user.trustedDeviceId !== incomingDeviceId) {
+        return res.status(403).json({
+          message: 'Login blocked: This astrologer account is locked to another device. Please contact Admin to reset your device lock.',
+          code: 'DEVICE_LOCKED',
+        });
+      }
+    }
+
     const sessionId = user.role === 'astrologer' ? crypto.randomUUID() : undefined;
     const clientIp = (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.ip || '';
     await User.updateOne(
@@ -279,6 +289,9 @@ router.post('/login', async (req, res) => {
           lastLoginAt: new Date(),
           lastLoginIp: clientIp,
           ...(sessionId ? { activeSessionId: sessionId } : {}),
+          ...(user.role === 'astrologer' && incomingDeviceId && !user.trustedDeviceId
+            ? { trustedDeviceId: incomingDeviceId, trustedDeviceBoundAt: new Date() }
+            : {}),
         },
       }
     );

@@ -67,11 +67,14 @@ const KundaliHub = () => {
   const [showUserModal, setShowUserModal] = useState(false);
   const [isGenerating100Page, setIsGenerating100Page] = useState(false);
   const [reportSuccessModal, setReportSuccessModal] = useState(null);
+  const [report100PageLang, setReport100PageLang] = useState('en');
   const [isGenerating40Page, setIsGenerating40Page] = useState(false);
   const [isGeneratingDasha5Yr, setIsGeneratingDasha5Yr] = useState(false);
   const [report40PageModal, setReport40PageModal] = useState(null);
+  const [report40PageLang, setReport40PageLang] = useState('en');
   const [isGeneratingDhanYog, setIsGeneratingDhanYog] = useState(false);
   const [dhanYogSuccessModal, setDhanYogSuccessModal] = useState(null);
+  const [dhanYogLang, setDhanYogLang] = useState('en');
   const [isGeneratingRemedies, setIsGeneratingRemedies] = useState(false);
   const [remediesSuccessModal, setRemediesSuccessModal] = useState(null);
   const [selectedCategoryModal, setSelectedCategoryModal] = useState(null);
@@ -278,8 +281,10 @@ const KundaliHub = () => {
     });
   };
 
-  const handleDownload100PageReport = async () => {
+  const handleDownload100PageReport = async (langOverride) => {
     if (!birthData) return;
+    const chosenLang = typeof langOverride === 'string' ? langOverride : report100PageLang;
+    if (typeof langOverride === 'string') setReport100PageLang(langOverride);
     try {
       setIsGenerating100Page(true);
       const coords = birthData.coordinates || '28.6139,77.2090';
@@ -291,7 +296,8 @@ const KundaliHub = () => {
         placeOfBirth: birthData.placeOfBirth || 'New Delhi, India',
         gender: birthData.gender || 'male',
         coordinates: coords,
-        timezone: birthData.timezone || 'Asia/Kolkata'
+        timezone: birthData.timezone || 'Asia/Kolkata',
+        language: chosenLang
       };
 
       const apiBase = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/+$/, '');
@@ -315,6 +321,546 @@ const KundaliHub = () => {
     }
   };
 
+  const buildAndDownload40PagePdf = (data, profile) => {
+    const isHi = String(data?.language || report40PageLang || 'en').toLowerCase().startsWith('hi');
+    if (isHi) {
+      buildAndDownload40PageHtml(data, profile, true);
+      return;
+    }
+    const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+    const pageW = doc.internal.pageSize.getWidth();
+    const pageH = doc.internal.pageSize.getHeight();
+    const margin = 16;
+    const maxW = pageW - margin * 2;
+    let y = 20;
+
+    const addHeaderFooter = (pageNum) => {
+      doc.setFontSize(8);
+      doc.setTextColor(120, 120, 120);
+      doc.text(`40-Page Vedic Kundali Analysis | ${profile?.name || 'Native'}`, margin, 11);
+      doc.text(`Page ${pageNum}`, pageW - margin, 11, { align: 'right' });
+      doc.setDrawColor(210, 210, 210);
+      doc.line(margin, 13, pageW - margin, 13);
+      doc.line(margin, pageH - 13, pageW - margin, pageH - 13);
+      doc.text('AstroJi Consult — www.astrojiconsult.com', pageW / 2, pageH - 8, { align: 'center' });
+    };
+
+    const ensureSpace = (needed = 12) => {
+      if (y + needed > pageH - 20) {
+        doc.addPage();
+        addHeaderFooter(doc.getNumberOfPages());
+        y = 22;
+      }
+    };
+
+    const addSectionTitle = (title) => {
+      ensureSpace(16);
+      doc.setFillColor(236, 253, 245);
+      doc.roundedRect(margin, y - 5, maxW, 9, 1.5, 1.5, 'F');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(12);
+      doc.setTextColor(6, 95, 70);
+      doc.text(title, margin + 3, y + 1);
+      y += 10;
+    };
+
+    const addBodyText = (text) => {
+      if (!text) return;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(10);
+      doc.setTextColor(35, 35, 35);
+      const clean = String(text).replace(/\*\*/g, '').replace(/###?\s*/g, '');
+      const lines = doc.splitTextToSize(clean, maxW);
+      for (const line of lines) {
+        ensureSpace(6);
+        doc.text(line, margin, y);
+        y += 5.2;
+      }
+      y += 3;
+    };
+
+    // Cover Banner
+    doc.setFillColor(6, 78, 59);
+    doc.rect(0, 0, pageW, 56, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(20);
+    doc.setTextColor(253, 230, 138);
+    doc.text('40-PAGE VEDIC KUNDALI ANALYSIS', pageW / 2, 22, { align: 'center' });
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(11);
+    doc.text(`Prepared for ${profile?.name || 'Native'}`, pageW / 2, 33, { align: 'center' });
+    doc.setFontSize(9);
+    doc.text(`DOB: ${profile?.dateOfBirth || ''}  |  TOB: ${profile?.timeOfBirth || ''}  |  Place: ${profile?.placeOfBirth || ''}`, pageW / 2, 43, { align: 'center' });
+    addHeaderFooter(1);
+    y = 66;
+
+    const raw = data.raw_astronomical_summary || {};
+    addSectionTitle('Astronomical & Birth Summary');
+    addBodyText(
+      `Ascendant (Lagna): ${raw.ascendant || 'N/A'}\n` +
+      `Moon Sign (Rashi): ${raw.moon_sign || 'N/A'}\n` +
+      `Sun Sign: ${raw.sun_sign || 'N/A'}\n` +
+      `Nakshatra: ${raw.nakshatra || 'N/A'}\n` +
+      `Active Dasha: ${raw.active_dasha?.active_mahadasha || 'N/A'} / ${raw.active_dasha?.active_antardasha || 'N/A'}`
+    );
+
+    if (data.pageAllocation) {
+      addSectionTitle('40-Page Report Blueprint');
+      const allocText = Object.entries(data.pageAllocation)
+        .map(([k, v]) => `• ${k.replace(/_/g, ' ').toUpperCase()}: ${v}`)
+        .join('\n');
+      addBodyText(allocText);
+    }
+
+    const ai = data.aiSections || {};
+    const sectionDefs = [
+      ['Personality, Temperament & Soul Path', ai.personality],
+      ['Career, Wealth & Financial Trajectory', ai.career],
+      ['Marriage, Relationships & Family Harmony', ai.marriage],
+      ['Health, Vitality & Dosha Vulnerabilities', ai.health],
+      ['Sacred Vedic Remedies & Gemstone Prescriptions', ai.remedies],
+    ];
+    for (const [heading, content] of sectionDefs) {
+      if (content) {
+        doc.addPage();
+        addHeaderFooter(doc.getNumberOfPages());
+        y = 22;
+        addSectionTitle(heading);
+        addBodyText(content);
+      }
+    }
+
+    const safeName = (profile?.name || 'Native').replace(/\s+/g, '_');
+    doc.save(`Kundali_Analysis_${safeName}.pdf`);
+  };
+
+  const buildAndDownload40PageHtml = (data, profile, openPrintWindow = false) => {
+    const isHi = String(data?.language || report40PageLang || 'en').toLowerCase().startsWith('hi');
+    const raw = data.raw_astronomical_summary || {};
+    const ai = data.aiSections || {};
+    const is100Page = Boolean(ai.transits) || String(data?.message || '').includes('100-Page');
+    const pageTag = is100Page ? '100' : '40';
+    const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const safeName = (profile?.name || 'Native').replace(/[^a-zA-Z0-9_-]/g, '_');
+
+    const allocRows = Object.entries(data.pageAllocation || {})
+      .map(([k, v]) => `<li><strong>${esc(k.replace(/_/g, ' ').toUpperCase())}:</strong> ${esc(v)}</li>`)
+      .join('');
+
+    const formatProse = (rawText, accentColor) =>
+      esc(rawText || '')
+        .replace(/^###\s+(.+)$/gm, `<h4 style="color:${accentColor};font-size:18.5px;margin:16px 0 6px;font-weight:800;">$1</h4>`)
+        .replace(/^##\s+(.+)$/gm, `<h3 style="color:${accentColor};font-size:20px;margin:18px 0 8px;font-weight:800;">$1</h3>`)
+        .replace(/^#\s+(.+)$/gm, `<h3 style="color:${accentColor};font-size:21px;margin:18px 0 8px;font-weight:800;">$1</h3>`)
+        .replace(/\*\*(.+?)\*\*/g, `<strong style="color:${accentColor};">$1</strong>`)
+        .replace(/\n/g, '<br/>');
+
+    const sectionMeta = [
+      ['sec-personality', isHi ? '1. व्यक्तित्व, स्वभाव एवं आत्मिक मार्ग' : '1. Personality, Temperament & Soul Path', ai.personality, '#7c2d12', '#fde68a'],
+      ['sec-career', isHi ? '2. करियर, व्यवसाय एवं धन योग' : '2. Career, Wealth & Financial Trajectory', ai.career, '#b45309', '#fcd34d'],
+      ['sec-marriage', isHi ? '3. विवाह, संबंध एवं पारिवारिक सामंजस्य' : '3. Marriage, Relationships & Family Harmony', ai.marriage, '#9d174d', '#fbcfe8'],
+      ['sec-health', isHi ? '4. स्वास्थ्य, जीवन शक्ति एवं दोष विश्लेषण' : '4. Health, Vitality & Dosha Vulnerabilities', ai.health, '#047857', '#a7f3d0'],
+      ['sec-transits', isHi ? '5. वर्तमान दशा एवं 5-वर्षीय गोचर विश्लेषण' : '5. Active Dasha & 5-Year Transit Deep-Dive', ai.transits, '#0369a1', '#bae6fd'],
+      ['sec-remedies', isHi ? '6. वैदिक उपाय, रत्न एवं मंत्र मार्गदर्शन' : '6. Sacred Vedic Remedies & Gemstone Prescriptions', ai.remedies, '#5b21b6', '#ddd6fe'],
+    ].filter(([, , content]) => Boolean(content));
+
+    const bp = data.birthParticulars || null;
+    const kvTable40 = (rows) =>
+      `<table class="kv-table"><tbody>${(rows || [])
+        .map(([k, v]) => `<tr><td class="kv-k">${esc(k)} :</td><td class="kv-v">${esc(v)}</td></tr>`)
+        .join('')}</tbody></table>`;
+    const birthParticularsHtml = bp
+      ? `<section id="sec-birth-particulars" class="card" style="border-left:5px solid #0f3557;background:#fffdf2;">
+          <h2 style="color:#0f3557;border-bottom:2px solid #e5d8b2;">${isHi ? 'जन्म विवरण, अवकहड़ा चक्र एवं घातक चक्र' : 'Birth Details, Avakahada Chakra & Ghatak Chakra'}</h2>
+          <div class="bp-grid-2">
+            <div>${kvTable40(bp.topLeft)}</div>
+            <div>${kvTable40(bp.topRight)}</div>
+          </div>
+          <hr style="border:none;border-top:1.5px solid #e5d8b2;margin:14px 0;" />
+          <div class="bp-grid-2">
+            <div>
+              <h3 class="bp-subhead">${isHi ? 'अवकहड़ा चक्र' : 'Avakahada Chakra'}</h3>
+              ${kvTable40(bp.avakahada)}
+            </div>
+            <div>
+              <h3 class="bp-subhead">${isHi ? 'घातक चक्र' : 'Ghatak Chakra'}</h3>
+              ${kvTable40(bp.ghatak)}
+            </div>
+          </div>
+        </section>`
+      : '';
+
+    const chartD1 = data.chartD1 || null;
+    const lagnaChartHtml = (() => {
+      if (!chartD1 || !Array.isArray(chartD1.houses) || chartD1.houses.length !== 12) return '';
+      const hCoords = [
+        [160, 74], [80, 36], [36, 80], [78, 160],
+        [36, 240], [80, 284], [160, 246], [240, 284],
+        [284, 240], [242, 160], [284, 80], [240, 36]
+      ];
+      const labels = chartD1.houses.map((h, i) => {
+        const [x, y] = hCoords[i];
+        const pStr = (h.planets || []).join(' ');
+        return `
+          <text x="${x}" y="${y - 6}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#64748b">${esc(h.signNum)}</text>
+          ${pStr ? `<text x="${x}" y="${y + 12}" text-anchor="middle" font-size="13" font-weight="800" fill="#0f3557">${esc(pStr)}</text>` : ''}
+        `;
+      }).join('');
+      return `<section id="sec-lagna-chart" class="card" style="border-left:5px solid #065f46;text-align:center;">
+        <h2 style="color:#065f46;border-bottom:2px solid #a7f3d0;text-align:left;">${esc(chartD1.title || (isHi ? 'लग्न कुंडली (D1)' : 'Lagna Kundali (D1)'))}</h2>
+        <div style="padding:8px 0;">
+          <svg viewBox="0 0 320 320" width="300" height="300" style="background:#ffffff;border:1.5px solid #0f3557;display:inline-block;">
+            <rect x="0" y="0" width="320" height="320" fill="#ffffff" stroke="#0f3557" stroke-width="2" />
+            <line x1="0" y1="0" x2="320" y2="320" stroke="#0f3557" stroke-width="1.4" />
+            <line x1="320" y1="0" x2="0" y2="320" stroke="#0f3557" stroke-width="1.4" />
+            <polygon points="160,0 320,160 160,320 0,160" fill="none" stroke="#0f3557" stroke-width="1.5" />
+            ${labels}
+          </svg>
+        </div>
+      </section>`;
+    })();
+
+    const dashaRows100 = Array.isArray(data.dashaTable) ? data.dashaTable : [];
+    const dashaSectionHtml = dashaRows100.length
+      ? `<section id="sec-dasha-10yr" class="card" style="border-left:5px solid #0369a1;">
+          <h2 style="color:#0369a1;border-bottom:2px solid #bae6fd;">${isHi ? 'विंशोत्तरी दशा तालिका एवं विश्लेषण (वर्तमान आयु से अगले 10 वर्ष)' : 'Vimshottari Dasha Table & Analysis (Current Age → Next 10 Years)'}</h2>
+          <table class="dasha-table">
+            <thead>
+              <tr>
+                <th>${isHi ? 'महादशा / अंतर्दशा' : 'Mahadasha / Antardasha'}</th>
+                <th>${isHi ? 'आयु' : 'Age'}</th>
+                <th>${isHi ? 'प्रारंभ तिथि' : 'Start Date'}</th>
+                <th>${isHi ? 'समाप्ति तिथि' : 'End Date'}</th>
+                <th>${isHi ? 'दशा विश्लेषण' : 'Dasha Analysis'}</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${dashaRows100
+                .map(
+                  (r) => `<tr>
+                    <td style="font-weight:700;color:#0f3557;white-space:nowrap;">${esc(r.period)}</td>
+                    <td style="white-space:nowrap;">${esc(r.ageRange)}</td>
+                    <td style="white-space:nowrap;">${esc(r.startDate)}</td>
+                    <td style="white-space:nowrap;">${esc(r.endDate)}</td>
+                    <td style="line-height:1.65;">${esc(r.analysis || '')}</td>
+                  </tr>`
+                )
+                .join('')}
+            </tbody>
+          </table>
+        </section>`
+      : '';
+
+    const oracleList = Array.isArray(data.oracleInsights) ? data.oracleInsights : [];
+    const oracleSectionHtml = oracleList.length
+      ? `<section id="sec-personalized-questions" class="card" style="border-left:5px solid #312e81;">
+          <h2 style="color:#312e81;border-bottom:2px solid #c7d2fe;">${isHi ? 'व्यक्तिगत प्रश्न (Personalized Questions)' : 'Personalized Questions'}</h2>
+          <div style="display:flex;flex-direction:column;gap:14px;">
+            ${oracleList
+              .map(
+                (item, idx) => `<div style="background:#f8fafc;border:1px solid #e0e7ff;border-left:4px solid #4338ca;border-radius:10px;padding:14px 16px;break-inside:avoid;">
+                  <div style="font-size:18px;font-weight:800;color:#312e81;margin-bottom:6px;line-height:1.5;">Q${idx + 1}. ${esc(item.question || '')}</div>
+                  <div style="font-size:17px;line-height:1.8;color:#1e293b;">${esc(item.answer || '').replace(/\n/g, '<br/>')}</div>
+                </div>`
+              )
+              .join('')}
+          </div>
+        </section>`
+      : '';
+
+    const renderMiniNorthChart = (chart, size = 240) => {
+      if (!chart || !Array.isArray(chart.houses) || chart.houses.length !== 12) return '';
+      const hCoords = [
+        [160, 74], [80, 36], [36, 80], [78, 160],
+        [36, 240], [80, 284], [160, 246], [240, 284],
+        [284, 240], [242, 160], [284, 80], [240, 36]
+      ];
+      const labels = chart.houses.map((h, i) => {
+        const [x, y] = hCoords[i];
+        const pStr = (h.planets || []).join(' ');
+        return `
+          <text x="${x}" y="${y - 6}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#64748b">${esc(h.signNum)}</text>
+          ${pStr ? `<text x="${x}" y="${y + 12}" text-anchor="middle" font-size="12.5" font-weight="800" fill="#0f3557">${esc(pStr)}</text>` : ''}
+        `;
+      }).join('');
+      return `<div style="background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:10px;text-align:center;break-inside:avoid;">
+        <div style="font-size:14px;font-weight:800;color:#0f3557;margin-bottom:6px;">${esc(chart.title || '')}</div>
+        <svg viewBox="0 0 320 320" width="${size}" height="${size}" style="background:#ffffff;border:1.5px solid #0f3557;display:inline-block;max-width:100%;height:auto;">
+          <rect x="0" y="0" width="320" height="320" fill="#ffffff" stroke="#0f3557" stroke-width="2" />
+          <line x1="0" y1="0" x2="320" y2="320" stroke="#0f3557" stroke-width="1.4" />
+          <line x1="320" y1="0" x2="0" y2="320" stroke="#0f3557" stroke-width="1.4" />
+          <polygon points="160,0 320,160 160,320 0,160" fill="none" stroke="#0f3557" stroke-width="1.5" />
+          ${labels}
+        </svg>
+      </div>`;
+    };
+
+    const planetaryRows = Array.isArray(data.planetaryTable) ? data.planetaryTable : [];
+    const planetaryTableHtml = planetaryRows.length
+      ? `<section id="sec-planetary-table" class="card" style="border-left:5px solid #0f3557;">
+          <h2 style="color:#0f3557;border-bottom:2px solid #cbd5e1;">${isHi ? 'ग्रह स्पष्ट, राशि, नक्षत्र एवं स्थिति (Pages 1–10)' : 'Planetary Degrees, Signs, Nakshatras & Dignities (Pages 1–10)'}</h2>
+          <table class="dasha-table">
+            <thead>
+              <tr>
+                <th>${isHi ? 'ग्रह' : 'Planet'}</th>
+                <th>${isHi ? 'राशि' : 'Sign'}</th>
+                <th>${isHi ? 'अंश' : 'Degree'}</th>
+                <th>${isHi ? 'नक्षत्र (पाद)' : 'Nakshatra (Pada)'}</th>
+                <th>${isHi ? 'भाव' : 'House'}</th>
+                <th>${isHi ? 'गति' : 'Status'}</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${planetaryRows.map(r => `<tr><td style="font-weight:700;color:#0f3557;">${esc(r.planet)}</td><td>${esc(r.sign)}</td><td>${esc(r.degree)}</td><td>${esc(r.nakshatra)}</td><td>${esc(r.house)}</td><td>${esc(r.status)}</td></tr>`).join('')}
+            </tbody>
+          </table>
+        </section>`
+      : '';
+
+    const divCharts = Array.isArray(data.divisionalCharts) ? data.divisionalCharts : [];
+    const savRows = Array.isArray(data.savTotals) ? data.savTotals : [];
+    const divisionalChartsHtml = divCharts.length
+      ? `<section id="sec-vargas-16" class="card" style="border-left:5px solid #047857;">
+          <h2 style="color:#047857;border-bottom:2px solid #a7f3d0;">${isHi ? 'सभी 16 षोडशवर्ग कुंडलियाँ (D1–D60) एवं सर्वाष्टकवर्ग (Pages 11–30)' : 'All 16 Shodashvarga Divisional Charts (D1–D60) & Sarvashtakavarga (Pages 11–30)'}</h2>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-bottom:18px;">
+            ${divCharts.map(c => renderMiniNorthChart(c, 220)).join('')}
+          </div>
+          ${savRows.length ? `<h3 style="color:#047857;font-size:18px;margin:14px 0 8px;">${isHi ? 'सर्वाष्टकवर्ग (Sarvashtakavarga Bindus)' : 'Sarvashtakavarga (SAV) Sign-wise Bindus'}</h3>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;">
+              ${savRows.map(s => `<div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:8px;padding:8px;text-align:center;"><div style="font-size:13px;font-weight:700;color:#065f46;">${esc(s.sign)}</div><div style="font-size:18px;font-weight:800;color:#0f3557;">${esc(s.bindus)}</div></div>`).join('')}
+            </div>` : ''}
+        </section>`
+      : '';
+
+    const full120Rows = Array.isArray(data.full120YearDasha) ? data.full120YearDasha : [];
+    const full120DashaHtml = full120Rows.length
+      ? `<section id="sec-dasha-120yr" class="card" style="border-left:5px solid #1d4ed8;">
+          <h2 style="color:#1d4ed8;border-bottom:2px solid #bfdbfe;">${isHi ? '120-वर्षीय विंशोत्तरी महादशा एवं अंतर्दशा क्रम (Pages 31–45)' : '120-Year Vimshottari Dasha Hierarchy (Pages 31–45)'}</h2>
+          <table class="dasha-table">
+            <thead>
+              <tr>
+                <th>${isHi ? 'महादशा' : 'Mahadasha'}</th>
+                <th>${isHi ? 'प्रारंभ' : 'Start Date'}</th>
+                <th>${isHi ? 'समाप्ति' : 'End Date'}</th>
+                <th>${isHi ? 'अवधि' : 'Duration'}</th>
+                <th>${isHi ? 'अंतर्दशा विवरण' : 'Antardasha Sub-Periods'}</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${full120Rows.map(r => `<tr><td style="font-weight:800;color:#0f3557;white-space:nowrap;">${esc(r.lord)}</td><td style="white-space:nowrap;">${esc(r.startDate)}</td><td style="white-space:nowrap;">${esc(r.endDate)}</td><td style="white-space:nowrap;">${esc(r.duration)}</td><td style="font-size:13px;line-height:1.55;">${esc((r.antardashas || []).join(' • '))}</td></tr>`).join('')}
+            </tbody>
+          </table>
+        </section>`
+      : '';
+
+    const classicalList = Array.isArray(data.classicalAnalysis) ? data.classicalAnalysis : [];
+    const classicalSectionHtml = classicalList.length
+      ? `<section id="sec-classical-analysis" class="card" style="border-left:5px solid #92400e;">
+          <h2 style="color:#92400e;border-bottom:2px solid #fde68a;">${isHi ? 'शास्त्रीय ग्रह एवं भाव विश्लेषण — पाराशरी सिद्धांत (Pages 46–65)' : 'Classical Planetary & House Analysis — Parashara Engine (Pages 46–65)'}</h2>
+          <div style="display:flex;flex-direction:column;gap:12px;">
+            ${classicalList.map(c => `<div style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:12px 14px;break-inside:avoid;"><div style="font-size:17px;font-weight:800;color:#7c2d12;margin-bottom:4px;">${esc(c.heading)}</div><div style="font-size:16.5px;line-height:1.75;color:#1e293b;">${esc(c.summary)}</div></div>`).join('')}
+          </div>
+        </section>`
+      : '';
+
+    const doshaList = Array.isArray(data.doshaAnalysis) ? data.doshaAnalysis : [];
+    const doshaSectionHtml = doshaList.length
+      ? `<section id="sec-dosha-analysis" class="card" style="border-left:5px solid #b91c1c;">
+          <h2 style="color:#b91c1c;border-bottom:2px solid #fecaca;">${isHi ? 'दोष विश्लेषण एवं उपाय (मांगलिक, कालसर्प, पितृ दोष)' : 'Dosha Analysis & Remedies (Manglik, Kaal Sarp, Pitra Dosha)'}</h2>
+          <div style="display:flex;flex-direction:column;gap:14px;">
+            ${doshaList.map(d => `<div style="background:${d.present ? '#fef2f2' : '#f0fdf4'};border:1px solid ${d.present ? '#fecaca' : '#bbf7d0'};border-radius:10px;padding:14px 16px;break-inside:avoid;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+                <span style="font-size:18px;font-weight:800;color:${d.present ? '#991b1b' : '#166534'};">${esc(d.name)}</span>
+                <span style="padding:3px 12px;border-radius:999px;font-size:12.5px;font-weight:800;background:${d.present ? '#dc2626' : '#16a34a'};color:#fff;">${esc(d.statusText)}</span>
+              </div>
+              <div style="font-size:16.5px;line-height:1.75;color:#1e293b;margin-bottom:6px;">${esc(d.analysis)}</div>
+              <div style="font-size:15.5px;line-height:1.65;color:#7c2d12;"><strong>${isHi ? 'उपाय:' : 'Remedies:'}</strong> ${esc(d.remedies)}</div>
+            </div>`).join('')}
+          </div>
+        </section>`
+      : '';
+
+    const sadeSati = data.sadeSatiAnalysis || null;
+    const sadeSatiSectionHtml = sadeSati && Array.isArray(sadeSati.phases) && sadeSati.phases.length
+      ? `<section id="sec-sadesati" class="card" style="border-left:5px solid #4338ca;">
+          <h2 style="color:#4338ca;border-bottom:2px solid #c7d2fe;">${isHi ? `शनि साढ़ेसाती — चरणबद्ध विश्लेषण (चंद्र राशि: ${esc(sadeSati.moonSign)})` : `Shani Sade Sati — Phase-wise Analysis (Moon Sign: ${esc(sadeSati.moonSign)})`}</h2>
+          <table class="dasha-table">
+            <thead>
+              <tr>
+                <th>${isHi ? 'चरण (Phase)' : 'Phase'}</th>
+                <th>${isHi ? 'गोचर राशि' : 'Transit Sign'}</th>
+                <th>${isHi ? 'आयु' : 'Age'}</th>
+                <th>${isHi ? 'प्रारंभ तिथि' : 'Start Date'}</th>
+                <th>${isHi ? 'समाप्ति तिथि' : 'End Date'}</th>
+                <th>${isHi ? 'स्थिति' : 'Status'}</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${sadeSati.phases.map(p => `<tr>
+                <td style="font-weight:700;color:#0f3557;">${esc(p.phase)}</td>
+                <td>${esc(p.transitSign)}</td>
+                <td style="white-space:nowrap;">${esc(p.ageRange)}</td>
+                <td style="white-space:nowrap;">${esc(p.startDate)}</td>
+                <td style="white-space:nowrap;">${esc(p.endDate)}</td>
+                <td style="font-weight:700;color:${p.status.includes('Active') || p.status.includes('सक्रिय') ? '#b91c1c' : '#0f3557'};">${esc(p.status)}</td>
+              </tr><tr><td colspan="6" style="background:#f8fafc;font-size:15px;line-height:1.65;color:#1e293b;">${esc(p.analysis)}</td></tr>`).join('')}
+            </tbody>
+          </table>
+          <div style="margin-top:12px;padding:12px 14px;background:#eef2ff;border:1px solid #c7d2fe;border-radius:8px;font-size:15.5px;color:#1e293b;">
+            <strong style="color:#312e81;">${isHi ? 'साढ़ेसाती शांति उपाय:' : 'Sade Sati Remedies:'}</strong> ${esc(sadeSati.remedies || '')}
+          </div>
+        </section>`
+      : '';
+
+    const navOptions = [
+      `<option value="sec-summary">${isHi ? 'जन्म एवं ग्रह सारांश' : 'Birth & Planetary Summary'}</option>`,
+      ...(bp ? [`<option value="sec-birth-particulars">${isHi ? 'अवकहड़ा एवं घातक चक्र' : 'Avakahada & Ghatak Chakra'}</option>`] : []),
+      ...(lagnaChartHtml ? [`<option value="sec-lagna-chart">${isHi ? 'लग्न कुंडली (D1)' : 'Lagna Kundali (D1)'}</option>`] : []),
+      ...(planetaryTableHtml ? [`<option value="sec-planetary-table">${isHi ? 'ग्रह स्पष्ट तालिका (Pages 1–10)' : 'Planetary Degrees (Pages 1–10)'}</option>`] : []),
+      ...(divisionalChartsHtml ? [`<option value="sec-vargas-16">${isHi ? '16 षोडशवर्ग एवं अष्टकवर्ग (Pages 11–30)' : '16 Divisional Charts & SAV (Pages 11–30)'}</option>`] : []),
+      ...(full120DashaHtml ? [`<option value="sec-dasha-120yr">${isHi ? '120-वर्षीय विंशोत्तरी दशा (Pages 31–45)' : '120-Year Vimshottari Dasha (Pages 31–45)'}</option>`] : []),
+      ...(dashaSectionHtml ? [`<option value="sec-dasha-10yr">${isHi ? 'विंशोत्तरी दशा विश्लेषण (अगले 10 वर्ष)' : 'Vimshottari Dasha Analysis (Next 10 Yrs)'}</option>`] : []),
+      ...(doshaSectionHtml ? [`<option value="sec-dosha-analysis">${isHi ? 'दोष विश्लेषण एवं उपाय' : 'Dosha Analysis & Remedies'}</option>`] : []),
+      ...(sadeSatiSectionHtml ? [`<option value="sec-sadesati">${isHi ? 'शनि साढ़ेसाती विश्लेषण' : 'Shani Sade Sati Analysis'}</option>`] : []),
+      ...(classicalSectionHtml ? [`<option value="sec-classical-analysis">${isHi ? 'शास्त्रीय ग्रह विश्लेषण (Pages 46–65)' : 'Classical Analysis (Pages 46–65)'}</option>`] : []),
+      ...(allocRows ? [`<option value="sec-blueprint">${isHi ? `${pageTag}-पृष्ठ रिपोर्ट रूपरेखा` : `${pageTag}-Page Report Blueprint`}</option>`] : []),
+      ...sectionMeta.map(([id, title]) => `<option value="${id}">${esc(title)}</option>`),
+      ...(oracleSectionHtml ? [`<option value="sec-personalized-questions">${isHi ? 'व्यक्तिगत प्रश्न (Personalized Questions)' : 'Personalized Questions'}</option>`] : [])
+    ].join('');
+
+    const sectionBlocks = sectionMeta
+      .map(([id, title, content, headingColor, borderAccent]) => `
+        <section id="${id}" class="card" style="border-left: 5px solid ${headingColor};">
+          <h2 style="color:${headingColor};border-bottom:2px solid ${borderAccent};">${esc(title)}</h2>
+          <div class="prose">${formatProse(content, headingColor)}</div>
+        </section>
+      `)
+      .join('');
+
+    const htmlDoc = `<!DOCTYPE html>
+<html lang="${isHi ? 'hi' : 'en'}">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${esc(profile?.name || 'Native')} — ${isHi ? `${pageTag}-पृष्ठ वैदिक कुंडली विश्लेषण` : `${pageTag}-Page Vedic Kundali Analysis`}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;800&family=Noto+Sans+Devanagari:wght@400;600;700;800&family=Noto+Serif+Devanagari:wght@700&display=swap" rel="stylesheet" />
+  <style>
+    :root { --bg:#f4efe6; --sheet:#ffffff; --gold:#c59b27; --emerald:#064e3b; }
+    body.theme-white { --bg:#eef2f6; --sheet:#ffffff; }
+    body.theme-parchment { --bg:#eae1ce; --sheet:#fffdf7; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 72px 14px 44px; background: var(--bg); font-family: "Noto Sans Devanagari", Georgia, serif; color: #000000; }
+    .top-bar { position: fixed; top: 0; left: 0; right: 0; background: linear-gradient(90deg, #064e3b 0%, #047857 55%, #065f46 100%); color: #fff; padding: 11px 20px; display: flex; flex-wrap:wrap; justify-content: space-between; align-items: center; gap: 10px; font-family: system-ui, sans-serif; z-index: 50; border-bottom: 2px solid var(--gold); box-shadow: 0 4px 16px rgba(6,78,59,0.28); }
+    .top-bar-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+    .btn, .top-bar select { background: rgba(255,255,255,0.16); color: #fff; border: 1px solid rgba(253,230,138,0.45); border-radius: 8px; padding: 7px 13px; font-weight: 700; font-size: 12.5px; cursor: pointer; }
+    .top-bar select option { color:#111; background:#fff; }
+    .btn:hover, .top-bar select:hover { background: rgba(197,155,39,0.3); }
+    .sheet { position: relative; max-width: 920px; margin: 0 auto; background: var(--sheet); border-radius: 14px; padding: 42px 44px 36px; box-shadow: 0 12px 34px rgba(6,78,59,0.12); border: 2px solid #d9cba8; }
+    .sheet::before { content:""; position:absolute; inset: 10px; border: 1.5px solid var(--gold); border-radius: 9px; pointer-events:none; opacity: 0.7; }
+    .sheet::after { content:""; position:absolute; inset: 14px; border: 0.6px solid rgba(6,78,59,0.25); border-radius: 6px; pointer-events:none; }
+    .masthead { text-align: center; border-bottom: 2px solid var(--gold); padding-bottom: 18px; margin-bottom: 24px; }
+    .masthead h1 { margin: 0; font-family: "Cinzel", Georgia, serif; color: var(--emerald); font-size: 30px; letter-spacing: 0.1em; text-transform: uppercase; }
+    .masthead h1::before, .masthead h1::after { content: " ✦ "; color: var(--gold); font-size: 20px; vertical-align: middle; }
+    .masthead a { color: #b45309; font-size: 14px; font-weight: 700; text-decoration: none; font-family: system-ui, sans-serif; letter-spacing: 0.4px; }
+    .meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 12px; background: linear-gradient(135deg, #ecfdf5 0%, #fffbeb 100%); border: 1.5px solid #a7f3d0; border-radius: 12px; padding: 16px 18px; margin-bottom: 24px; font-size: 15.5px; color: #000000; }
+    .meta strong { color: #065f46; }
+    .card { margin-bottom: 24px; padding: 22px 26px; border-radius: 12px; border: 1px solid #e5e7eb; background: #ffffff; box-shadow: 0 4px 14px rgba(0,0,0,0.04); break-inside: avoid; }
+    .card h2 { margin: 0 0 14px; font-family: "Noto Serif Devanagari", Georgia, serif; font-size: 25px; font-weight: 800; color: #0f3557; border-bottom: 2px solid #cbd5e1; padding-bottom: 8px; }
+    .prose { font-size: 18px; line-height: 1.88; color: #1e293b; text-align: justify; }
+    ul { margin: 0; padding-left: 20px; font-size: 16.5px; line-height: 1.8; color: #1e293b; }
+    ul strong { color: #1d4ed8; }
+    .bp-grid-2 { display:grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .bp-subhead { margin: 0 0 8px; font-size: 17px; font-weight: 800; color: #0f3557; border-bottom: 1.5px solid var(--gold); padding-bottom: 4px; }
+    .kv-table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+    .kv-table td { padding: 4px 5px; vertical-align: top; }
+    .kv-k { font-weight: 700; color: #0f3557; white-space: nowrap; width: 48%; }
+    .kv-v { color: #000000; }
+    .dasha-table { width: 100%; border-collapse: collapse; font-size: 14.5px; margin-top: 8px; }
+    .dasha-table th { background: linear-gradient(90deg, #0f3557, #0369a1); color: #fff; text-align: left; padding: 9px 10px; border: 1px solid #0f3557; font-weight: 700; }
+    .dasha-table td { padding: 8px 10px; border: 1px solid #cbd5e1; color: #1e293b; vertical-align: top; }
+    .dasha-table tbody tr:nth-child(even) { background: #f8fafc; }
+    @media (max-width: 640px) { .bp-grid-2 { grid-template-columns: 1fr; } .dasha-table { font-size: 12.5px; } }
+    .report-footer { margin-top: 28px; padding-top: 14px; border-top: 1.5px solid #e5d8b2; text-align: center; font-size: 13.5px; color: #7c2d12; font-weight: 700; letter-spacing: 0.4px; }
+    @media (max-width: 640px) { .sheet { padding: 24px 18px; } .sheet::before { inset: 6px; } .sheet::after { inset: 9px; } .prose { text-align: left; font-size: 16px; } }
+    @media print { .top-bar { display: none !important; } body { padding: 0; background: #fff !important; } .sheet { box-shadow: none; border: none; max-width: 100%; } }
+  </style>
+</head>
+<body>
+  <div class="top-bar">
+    <strong>✦ ${isHi ? `${pageTag}-पृष्ठ वैदिक कुंडली विश्लेषण` : `${pageTag}-Page Vedic Kundali Analysis`} — ${esc(profile?.name || 'Native')}</strong>
+    <div class="top-bar-actions">
+      <select onchange="if(this.value){document.getElementById(this.value)?.scrollIntoView({behavior:'smooth'});}">
+        <option value="">${isHi ? 'अनुभाग चुनें...' : 'Jump to Section...'}</option>
+        ${navOptions}
+      </select>
+      <select onchange="document.body.className=this.value;">
+        <option value="">🎨 ${isHi ? 'रॉयल आइवरी' : 'Royal Ivory'}</option>
+        <option value="theme-white">⬜ ${isHi ? 'शुद्ध सफेद' : 'Pure White'}</option>
+        <option value="theme-parchment">📜 ${isHi ? 'पर्चमेंट' : 'Warm Parchment'}</option>
+      </select>
+      <button class="btn" onclick="window.print()">🖨️ ${isHi ? 'प्रिंट / PDF सेव करें' : 'Print / Save PDF'}</button>
+    </div>
+  </div>
+  <div class="sheet">
+    <div class="masthead">
+      <h1>AstroJi Consult</h1>
+      <a href="https://www.astrojiconsult.com" target="_blank">www.astrojiconsult.com</a>
+      ${is100Page ? `<div style="margin:12px auto 6px;display:inline-block;padding:5px 18px;border-radius:999px;background:linear-gradient(90deg,#064e3b,#047857);color:#fde68a;font-size:13px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;">${isHi ? '✦ 100-पृष्ठ संपूर्ण वैदिक जन्म पत्रिका ✦' : '✦ 100-Page Master Vedic Janma Patrika ✦'}</div>` : ''}
+      <p style="margin:8px 0 0;font-size:16px;color:#000000;">Prepared for <strong style="color:#064e3b;font-size:18px;">${esc(profile?.name || 'Native')}</strong> • ${esc(profile?.dateOfBirth || '')} ${esc(profile?.timeOfBirth || '')} • ${esc(profile?.placeOfBirth || '')}</p>
+      ${is100Page ? `<div style="margin:14px auto 0;max-width:640px;background:#fffbeb;border:1.5px solid #d97706;border-radius:10px;padding:10px 16px;font-size:14.5px;color:#7c2d12;font-weight:700;">ॐ श्री गणेशाय नमः • ${isHi ? 'वक्रतुण्ड महाकाय सूर्यकोटि समप्रभ। निर्विघ्नं कुरु मे देव सर्वकार्येषु सर्वदा॥' : 'Vakratunda Mahakaya Suryakoti Samaprabha | Nirvighnam Kuru Me Deva Sarva-Karyeshu Sarvada ||'}</div>` : ''}
+    </div>
+    <div id="sec-summary" class="meta">
+      <div><strong>${isHi ? 'लग्न' : 'Lagna'}:</strong> ${esc(raw.ascendant || 'N/A')}</div>
+      <div><strong>${isHi ? 'चंद्र राशि' : 'Moon Sign'}:</strong> ${esc(raw.moon_sign || 'N/A')}</div>
+      <div><strong>${isHi ? 'सूर्य राशि' : 'Sun Sign'}:</strong> ${esc(raw.sun_sign || 'N/A')}</div>
+      <div><strong>${isHi ? 'नक्षत्र' : 'Nakshatra'}:</strong> ${esc(raw.nakshatra || 'N/A')}</div>
+      <div><strong>${isHi ? 'वर्तमान दशा' : 'Active Dasha'}:</strong> ${esc(raw.active_dasha?.active_mahadasha || 'N/A')} / ${esc(raw.active_dasha?.active_antardasha || 'N/A')}</div>
+    </div>
+    ${birthParticularsHtml}
+    ${lagnaChartHtml}
+    ${planetaryTableHtml}
+    ${divisionalChartsHtml}
+    ${full120DashaHtml}
+    ${dashaSectionHtml}
+    ${doshaSectionHtml}
+    ${sadeSatiSectionHtml}
+    ${classicalSectionHtml}
+    ${allocRows ? `<section id="sec-blueprint" class="card" style="border-left:5px solid #1d4ed8;"><h2 style="color:#1d4ed8;border-bottom:2px solid #bfdbfe;">${isHi ? `${pageTag}-पृष्ठ रिपोर्ट रूपरेखा` : `${pageTag}-Page Report Blueprint`}</h2><ul>${allocRows}</ul></section>` : ''}
+    ${sectionBlocks}
+    ${oracleSectionHtml}
+    ${is100Page ? `<div style="margin-top:26px;background:linear-gradient(135deg,#fffbeb 0%,#ecfdf5 100%);border:1.5px solid #d97706;border-radius:12px;padding:20px 24px;text-align:center;break-inside:avoid;">
+      <div style="font-size:17.5px;font-weight:700;color:#7c2d12;line-height:1.75;margin-bottom:8px;">&ldquo;शान्तिरस्तु शिवं चास्तु शुभं चास्तु धनं तथा।<br/>ऋद्धिरस्तु वृद्धिरस्तु ब्राह्मणानां प्रसादतः॥&rdquo;</div>
+      <div style="font-size:14.5px;color:#334155;margin-bottom:12px;">${isHi ? 'अर्थ: जीवन में शांति, कल्याण, शुभता, धन-वृद्धि और ऋद्धि-सिद्धि बनी रहे' : 'May peace, auspiciousness, prosperity, wealth, and abundance forever abide in your life.'}</div>
+      <div style="font-size:20px;font-weight:800;color:#064e3b;">Thank You</div>
+      <div style="font-size:14.5px;font-weight:700;color:#b45309;">www.astrojiconsult.com</div>
+    </div>` : ''}
+    <div class="report-footer">✦ AstroJi Consult • www.astrojiconsult.com • ${isHi ? 'वैदिक जन्म पत्रिका' : 'Vedic Janma Patrika'} ✦</div>
+  </div>
+</body>
+</html>`;
+
+    if (openPrintWindow) {
+      const win = window.open('', '_blank');
+      if (win) {
+        win.document.open();
+        win.document.write(htmlDoc);
+        win.document.close();
+        setTimeout(() => win.print(), 600);
+        return;
+      }
+    }
+
+    const blob = new Blob([htmlDoc], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Kundali_${pageTag}Page_${safeName}${isHi ? '_Hindi' : ''}.html`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
   const handleDownload40PageReport = async () => {
     if (!birthData) return;
     try {
@@ -328,7 +874,8 @@ const KundaliHub = () => {
         placeOfBirth: birthData.placeOfBirth || 'New Delhi, India',
         gender: birthData.gender || 'male',
         coordinates: coords,
-        timezone: birthData.timezone || 'Asia/Kolkata'
+        timezone: birthData.timezone || 'Asia/Kolkata',
+        language: report100PageLang
       };
 
       const apiBase = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/+$/, '');
@@ -402,119 +949,646 @@ const KundaliHub = () => {
     }
   };
 
-  const buildAndDownloadDhanYogPdf = (data, profile) => {
+  const loadDhanYogCoverDataUrl = async () => {
+    try {
+      const resp = await fetch('/images/Dhan%20Yog.png');
+      if (!resp.ok) return null;
+      const blob = await resp.blob();
+      return await new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(reader.result || null);
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(blob);
+      });
+    } catch {
+      return null;
+    }
+  };
+
+  const buildAndDownloadDhanYogPdf = async (data, profile) => {
+    const coverImgDataUrl = await loadDhanYogCoverDataUrl();
+    const isHi = String(data?.language || dhanYogLang || 'en').toLowerCase().startsWith('hi');
+    if (isHi) {
+      // Devanagari renders crisply via browser print-to-PDF (jsPDF helvetica does not support Hindi glyphs)
+      const html = buildDhanYogHtmlString(data, profile, coverImgDataUrl);
+      const win = window.open('', '_blank');
+      if (win) {
+        win.document.open();
+        win.document.write(html);
+        win.document.close();
+        setTimeout(() => win.print(), 600);
+        return;
+      }
+    }
     const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
     const pageW = doc.internal.pageSize.getWidth();
     const pageH = doc.internal.pageSize.getHeight();
-    const margin = 18;
+    const margin = 20;
     const maxW = pageW - margin * 2;
-    let y = 24;
+    const nativeName = profile?.name || 'Native';
+    const upperName = String(nativeName).toUpperCase();
 
-    const addHeaderFooter = (pageNum) => {
-      doc.setDrawColor(197, 155, 39);
-      doc.setLineWidth(0.5);
-      doc.line(margin, 14, pageW - margin, 14);
-      doc.line(margin, pageH - 14, pageW - margin, pageH - 14);
+    const addFooter = (pageNum) => {
+      doc.setDrawColor(210, 218, 226);
+      doc.setLineWidth(0.3);
+      doc.line(margin, pageH - 16, pageW - margin, pageH - 16);
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8);
-      doc.setTextColor(100, 116, 139);
-      doc.text(`25-Page Dhan Yog Wealth Blueprint | ${profile?.name || 'Native'}`, margin, 11);
-      doc.text(`Page ${pageNum}`, pageW - margin, pageH - 9, { align: 'right' });
+      doc.setFontSize(9);
+      doc.setTextColor(120, 132, 148);
+      doc.text(`${upperName}  |  DHAN YOGA REPORT  |  Traditional Jyotish interpretation`, margin, pageH - 11);
+      doc.text(`Page ${pageNum}`, pageW - margin, pageH - 11, { align: 'right' });
     };
 
-    const ensureSpace = (needed = 12) => {
-      if (y + needed > pageH - 20) {
-        doc.addPage();
-        addHeaderFooter(doc.getNumberOfPages());
-        y = 22;
+    const pages = Array.isArray(data.pages) && data.pages.length >= 20 ? data.pages : null;
+
+    if (pages) {
+      if (coverImgDataUrl) {
+        try {
+          doc.addImage(coverImgDataUrl, 'PNG', 0, 0, pageW, pageH);
+        } catch (e) {
+          console.warn('Could not embed Dhan Yog cover image in PDF:', e);
+        }
       }
-    };
+      pages.forEach((pg, idx) => {
+        if (idx > 0 || coverImgDataUrl) doc.addPage();
+        addFooter(pg.pageNumber || idx + 1);
 
-    const addSectionTitle = (title) => {
-      ensureSpace(16);
+        if (pg.type === 'cover') {
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(11);
+          doc.setTextColor(100, 116, 139);
+          doc.text('ASTROJI CONSULT', pageW / 2, 58, { align: 'center' });
+
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(22);
+          doc.setTextColor(15, 53, 87);
+          doc.text('DHAN YOGA', pageW / 2, 78, { align: 'center' });
+          doc.text('WEALTH & PROSPERITY REPORT', pageW / 2, 88, { align: 'center' });
+
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(11);
+          doc.setTextColor(90, 102, 118);
+          doc.text(pg.subtitle || `A 25-page Vedic Astrology interpretation for ${nativeName}`, pageW / 2, 104, { align: 'center' });
+
+          // Sri Suktam Invocation (English PDF transliteration for crisp helvetica rendering)
+          doc.setDrawColor(197, 155, 39);
+          doc.setFillColor(255, 251, 235);
+          doc.roundedRect(margin, 112, maxW, 24, 2, 2, 'FD');
+          doc.setFont('helvetica', 'bolditalic');
+          doc.setFontSize(9.5);
+          doc.setTextColor(124, 45, 18);
+          doc.text('"Hiranyavarnam Harinim Suvarna-Rajata-Srajam |', pageW / 2, 119, { align: 'center' });
+          doc.text('Chandram Hiranmayim Lakshmim Jatavedo Ma Avaha ||"', pageW / 2, 124.5, { align: 'center' });
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(8.2);
+          doc.setTextColor(100, 116, 139);
+          doc.text('Sri Suktam Invocation — Invoking Goddess Lakshmi of golden radiance, prosperity & serenity.', pageW / 2, 131.5, { align: 'center' });
+
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(10);
+          doc.setTextColor(15, 53, 87);
+          doc.text('BIRTH DETAILS', margin, 148);
+
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(10.5);
+          doc.setTextColor(71, 85, 105);
+          const bdLines = String(pg.birthDetails || '').split('\n');
+          let by = 156;
+          for (const bl of bdLines) {
+            doc.text(bl, pageW / 2, by, { align: 'center' });
+            by += 6.5;
+          }
+
+          doc.setFontSize(10);
+          doc.setTextColor(90, 102, 118);
+          doc.text(pg.framework || 'Traditional Parashari framework | Sidereal zodiac | Lahiri ayanamsa', pageW / 2, 184, { align: 'center' });
+
+          doc.setFontSize(8.5);
+          doc.setTextColor(100, 116, 139);
+          doc.text(pg.disclaimer || 'Prepared as an interpretive astrological study. Not financial advice or a guarantee of outcomes.', margin, 202);
+          return;
+        }
+
+        // Standard editorial content page
+        let y = 26;
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(18);
+        doc.setTextColor(15, 53, 87);
+        doc.text(pg.title || `Section ${pg.pageNumber}`, margin, y);
+        y += 11;
+
+        // Optional Page 3: Birth Details + Avakahada Chakra + Ghatak Chakra
+        if (pg.birthParticulars) {
+          const bp = pg.birthParticulars;
+          const colW = (maxW - 6) / 2;
+          const leftX = margin;
+          const rightX = margin + colW + 6;
+          const startY = y;
+
+          const drawKvBlock = (rows, x, yStart, labelW = 36) => {
+            let cy = yStart;
+            rows.forEach(([k, v]) => {
+              doc.setFont('helvetica', 'bold');
+              doc.setFontSize(8.5);
+              doc.setTextColor(15, 53, 87);
+              doc.text(`${k}:`, x, cy);
+              doc.setFont('helvetica', 'normal');
+              doc.setTextColor(30, 41, 59);
+              doc.text(String(v || '—'), x + labelW, cy, { maxWidth: colW - labelW });
+              cy += 5.4;
+            });
+            return cy;
+          };
+
+          const yL1 = drawKvBlock(bp.topLeft || [], leftX, startY, 34);
+          const yR1 = drawKvBlock(bp.topRight || [], rightX, startY, 34);
+          y = Math.max(yL1, yR1) + 4;
+
+          doc.setDrawColor(197, 155, 39);
+          doc.setLineWidth(0.4);
+          doc.line(margin, y, pageW - margin, y);
+          y += 7;
+
+          // Left: Avakahada Chakra
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(11);
+          doc.setTextColor(15, 53, 87);
+          doc.text('Avakahada Chakra', leftX, y);
+          doc.text('Ghatak Chakra', rightX, y);
+          y += 6;
+
+          const yL2 = drawKvBlock(bp.avakahada || [], leftX, y, 40);
+          const yR2 = drawKvBlock(bp.ghatak || [], rightX, y, 30);
+          y = Math.max(yL2, yR2) + 4;
+        }
+
+        // Optional D1 Planetary Table (Page 5)
+        if (Array.isArray(pg.table) && pg.table.length > 0) {
+          const cols = [
+            { label: 'Graha', x: margin, w: 42 },
+            { label: 'Sidereal sign', x: margin + 42, w: 50 },
+            { label: 'Degree', x: margin + 92, w: 42 },
+            { label: 'House', x: margin + 134, w: 36 }
+          ];
+          const rowH = 7.5;
+
+          // Header row
+          doc.setFillColor(235, 241, 248);
+          doc.setDrawColor(203, 213, 225);
+          doc.rect(margin, y, maxW, rowH, 'FD');
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(10.5);
+          doc.setTextColor(15, 53, 87);
+          cols.forEach(c => doc.text(c.label, c.x + 2.5, y + 5.2));
+          y += rowH;
+
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(10);
+          doc.setTextColor(30, 41, 59);
+          pg.table.forEach((row, rIdx) => {
+            if (rIdx % 2 === 1) {
+              doc.setFillColor(248, 250, 252);
+              doc.rect(margin, y, maxW, rowH, 'FD');
+            } else {
+              doc.rect(margin, y, maxW, rowH, 'S');
+            }
+            doc.text(String(row.graha || ''), cols[0].x + 2.5, y + 5.2);
+            doc.text(String(row.sign || ''), cols[1].x + 2.5, y + 5.2);
+            doc.text(String(row.degree || ''), cols[2].x + 2.5, y + 5.2);
+            doc.text(String(row.house || ''), cols[3].x + 2.5, y + 5.2);
+            y += rowH;
+          });
+          y += 8;
+        }
+
+        // Optional Vimshottari Dasha 10-Year Table (Page 19)
+        if (Array.isArray(pg.dashaTable) && pg.dashaTable.length > 0) {
+          const cols = [
+            { label: 'Mahadasha / Antardasha', x: margin, w: 62 },
+            { label: 'Age', x: margin + 62, w: 38 },
+            { label: 'Start Date', x: margin + 100, w: 35 },
+            { label: 'End Date', x: margin + 135, w: 35 }
+          ];
+          const rowH = 7;
+
+          doc.setFillColor(235, 241, 248);
+          doc.setDrawColor(203, 213, 225);
+          doc.rect(margin, y, maxW, rowH, 'FD');
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(10);
+          doc.setTextColor(15, 53, 87);
+          cols.forEach(c => doc.text(c.label, c.x + 2, y + 4.9));
+          y += rowH;
+
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(9.5);
+          doc.setTextColor(30, 41, 59);
+          pg.dashaTable.forEach((row, rIdx) => {
+            if (y + rowH > pageH - 22) return;
+            if (rIdx % 2 === 1) {
+              doc.setFillColor(248, 250, 252);
+              doc.rect(margin, y, maxW, rowH, 'FD');
+            } else {
+              doc.rect(margin, y, maxW, rowH, 'S');
+            }
+            doc.text(String(row.period || ''), cols[0].x + 2, y + 4.9);
+            doc.text(String(row.ageRange || ''), cols[1].x + 2, y + 4.9);
+            doc.text(String(row.startDate || ''), cols[2].x + 2, y + 4.9);
+            doc.text(String(row.endDate || ''), cols[3].x + 2, y + 4.9);
+            y += rowH;
+          });
+          y += 7;
+        }
+
+        // Optional North Indian Diamond Chart (D1 on Page 6, D10 on Page 12, D9 on Page 18)
+        if (pg.chart && Array.isArray(pg.chart.houses) && pg.chart.houses.length === 12) {
+          const size = 76;
+          const cx0 = (pageW - size) / 2;
+          const cy0 = y;
+          const half = size / 2;
+
+          // Chart caption
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(10);
+          doc.setTextColor(15, 53, 87);
+          doc.text(pg.chart.title || 'North Indian Kundali', pageW / 2, cy0 + 2, { align: 'center' });
+
+          const topY = cy0 + 5;
+          doc.setDrawColor(15, 53, 87);
+          doc.setFillColor(255, 255, 255);
+          doc.setLineWidth(0.5);
+          doc.rect(cx0, topY, size, size, 'FD');
+          // Diagonals
+          doc.line(cx0, topY, cx0 + size, topY + size);
+          doc.line(cx0 + size, topY, cx0, topY + size);
+          // Inner diamond
+          doc.line(cx0 + half, topY, cx0 + size, topY + half);
+          doc.line(cx0 + size, topY + half, cx0 + half, topY + size);
+          doc.line(cx0 + half, topY + size, cx0, topY + half);
+          doc.line(cx0, topY + half, cx0 + half, topY);
+
+          // Standard North Indian 12-house centers (relative 0..1)
+          const hCoords = [
+            [0.50, 0.24], // 1 (Top diamond)
+            [0.25, 0.11], // 2 (Top-left upper)
+            [0.11, 0.25], // 3 (Top-left lower)
+            [0.25, 0.50], // 4 (Left diamond)
+            [0.11, 0.75], // 5 (Bottom-left upper)
+            [0.25, 0.89], // 6 (Bottom-left lower)
+            [0.50, 0.76], // 7 (Bottom diamond)
+            [0.75, 0.89], // 8 (Bottom-right lower)
+            [0.89, 0.75], // 9 (Bottom-right upper)
+            [0.75, 0.50], // 10 (Right diamond)
+            [0.89, 0.25], // 11 (Top-right lower)
+            [0.75, 0.11]  // 12 (Top-right upper)
+          ];
+
+          pg.chart.houses.forEach((h, i) => {
+            const [rx, ry] = hCoords[i];
+            const px = cx0 + rx * size;
+            const py = topY + ry * size;
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(7.5);
+            doc.setTextColor(100, 116, 139);
+            doc.text(String(h.signNum), px, py - 2, { align: 'center' });
+            if (h.planets && h.planets.length) {
+              doc.setFont('helvetica', 'bold');
+              doc.setFontSize(8);
+              doc.setTextColor(15, 53, 87);
+              doc.text(h.planets.join(' '), px, py + 3, { align: 'center', maxWidth: 20 });
+            }
+          });
+          y = topY + size + 10;
+        }
+
+        // Body text
+        if (pg.body) {
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(11.5);
+          doc.setTextColor(30, 41, 59);
+          const clean = String(pg.body).replace(/\*\*/g, '').replace(/^#+\s*/gm, '');
+          const paras = clean.split(/\n{2,}/);
+          for (const para of paras) {
+            const lines = doc.splitTextToSize(para.trim(), maxW);
+            for (const line of lines) {
+              if (y > pageH - 22) break;
+              doc.text(line, margin, y);
+              y += 6.2;
+            }
+            y += 4;
+          }
+        }
+
+        // Closing Blessing on Page 25 (Last Page)
+        if (pg.pageNumber === 25) {
+          const boxY = Math.min(Math.max(y + 6, 178), pageH - 64);
+          doc.setDrawColor(197, 155, 39);
+          doc.setFillColor(255, 251, 235);
+          doc.roundedRect(margin, boxY, maxW, 38, 2.5, 2.5, 'FD');
+          doc.setFont('helvetica', 'bolditalic');
+          doc.setFontSize(9.5);
+          doc.setTextColor(124, 45, 18);
+          doc.text('"Shantirastu Shivam Chastu Shubham Chastu Dhanam Tatha |', pageW / 2, boxY + 8, { align: 'center' });
+          doc.text('Riddhirastu Vriddhirastu Brahmananam Prasadatah ||"', pageW / 2, boxY + 13.5, { align: 'center' });
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(8.5);
+          doc.setTextColor(71, 85, 105);
+          doc.text('May peace, auspiciousness, prosperity, wealth, and abundance forever abide in your life.', pageW / 2, boxY + 20, { align: 'center' });
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(12);
+          doc.setTextColor(15, 53, 87);
+          doc.text('Thank You', pageW / 2, boxY + 28.5, { align: 'center' });
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(9.5);
+          doc.setTextColor(180, 83, 9);
+          doc.text('www.astrojiconsult.com', pageW / 2, boxY + 34, { align: 'center' });
+        }
+      });
+    } else {
+      // Fallback if older cached response without pages[]
+      addFooter(1);
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(13);
-      doc.setTextColor(27, 37, 75);
-      doc.text(title, margin, y);
-      y += 2;
-      doc.setDrawColor(197, 155, 39);
-      doc.setLineWidth(0.6);
-      doc.line(margin, y, pageW - margin, y);
-      y += 7;
-    };
-
-    const addBodyText = (text) => {
-      if (!text) return;
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(10);
-      doc.setTextColor(51, 65, 85);
-      const clean = String(text).replace(/\*\*/g, '').replace(/#+\s?/g, '');
-      const lines = doc.splitTextToSize(clean, maxW);
-      for (const line of lines) {
-        ensureSpace(6);
-        doc.text(line, margin, y);
-        y += 5.5;
-      }
-      y += 4;
-    };
-
-    // Cover / Title Banner
-    doc.setFillColor(27, 37, 75);
-    doc.rect(0, 0, pageW, 48, 'F');
-    doc.setTextColor(245, 208, 97);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(20);
-    doc.text('DHAN YOG & WEALTH BLUEPRINT', pageW / 2, 22, { align: 'center' });
-    doc.setTextColor(255, 255, 255);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(11);
-    doc.text(`Prepared for: ${profile?.name || 'Native'}`, pageW / 2, 32, { align: 'center' });
-    doc.setFontSize(9);
-    doc.text(
-      `DOB: ${profile?.dateOfBirth || '-'}  |  TOB: ${profile?.timeOfBirth || '-'}  |  POB: ${profile?.placeOfBirth || '-'}`,
-      pageW / 2,
-      40,
-      { align: 'center' }
-    );
-
-    y = 58;
-    const summary = data.raw_astronomical_summary || {};
-    addSectionTitle('Astronomical & Wealth Baseline');
-    addBodyText(
-      `Ascendant (Lagna): ${summary.ascendant || '-'}\n` +
-      `Moon Sign (Rashi): ${summary.moon_sign || '-'}\n` +
-      `Sun Sign: ${summary.sun_sign || '-'}\n` +
-      `Birth Nakshatra: ${summary.nakshatra || '-'}\n` +
-      `Active Dasha: ${summary.active_dasha?.active_mahadasha || 'Jupiter'} Mahadasha`
-    );
-
-    if (data.pageAllocation) {
-      addSectionTitle('Report Blueprint & Page Allocation');
-      const allocText = Object.entries(data.pageAllocation)
-        .map(([k, v]) => `• ${k.replace(/_/g, ' ').toUpperCase()}: ${v}`)
-        .join('\n');
-      addBodyText(allocText);
-    }
-
-    const chapters = data.chapters || {};
-    const chapterDefs = [
-      ['Chapter 1: Classical Dhan Yogas & Wealth Houses', chapters.dhan_yogas],
-      ['Chapter 2: Investment Avenues (Stock Market, Real Estate, Business vs Job)', chapters.investment_avenues],
-      ['Chapter 3: 10-Year Financial Dasha & Transit Timeline', chapters.wealth_timeline],
-      ['Chapter 4: Sacred Wealth Remedies, Gemstones & Yantras', chapters.remedies],
-    ];
-    for (const [heading, content] of chapterDefs) {
-      if (content) {
-        doc.addPage();
-        addHeaderFooter(doc.getNumberOfPages());
-        y = 22;
-        addSectionTitle(heading);
-        addBodyText(content);
-      }
+      doc.setFontSize(18);
+      doc.setTextColor(15, 53, 87);
+      doc.text('DHAN YOGA — WEALTH & PROSPERITY REPORT', pageW / 2, 40, { align: 'center' });
     }
 
     const safeName = (profile?.name || 'Native').replace(/\s+/g, '_');
-    doc.save(`Dhan_Yog_Report_${safeName}.pdf`);
+    doc.save(`${safeName}_Dhan_Yoga_Report_25_Pages.pdf`);
+  };
+
+  const buildDhanYogHtmlString = (data, profile, coverImgDataUrl = null) => {
+    const esc = (str) =>
+      String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
+    const isHi = String(data?.language || dhanYogLang || 'en').toLowerCase().startsWith('hi');
+    const nativeName = profile?.name || 'Native';
+    const upperName = String(nativeName).toUpperCase();
+    const pages = Array.isArray(data.pages) && data.pages.length >= 20 ? data.pages : [];
+    const footerLabel = isHi
+      ? `${upperName} | धन योग रिपोर्ट | पारंपरिक वैदिक ज्योतिष विश्लेषण`
+      : `${upperName} | DHAN YOGA REPORT | Traditional Jyotish interpretation`;
+    const pageWord = isHi ? 'पृष्ठ' : 'Page';
+
+    const coverImageSheetHtml = coverImgDataUrl
+      ? `<section id="page-0" class="sheet" style="padding:0;overflow:hidden;background:#ffffff;justify-content:center;align-items:center;">
+          <img src="${coverImgDataUrl}" alt="Dhan Yog Report Cover" style="width:100%;height:100%;object-fit:contain;display:block;" />
+        </section>`
+      : '';
+
+    const navOptions = [
+      ...(coverImgDataUrl ? [`<option value="page-0">${isHi ? 'मुख्य आवरण (Cover Image)' : 'Front Cover Image'}</option>`] : []),
+      ...pages.map((pg) => `<option value="page-${pg.pageNumber}">${pageWord} ${pg.pageNumber}: ${esc(pg.title || 'Cover')}</option>`)
+    ].join('');
+
+    const renderBody = (text) =>
+      String(text || '')
+        .replace(/\*\*/g, '')
+        .split(/\n{2,}/)
+        .map((p) => `<p>${esc(p.trim()).replace(/\n/g, '<br/>')}</p>`)
+        .join('');
+
+    const pagesHtml = pages
+      .map((pg) => {
+        if (pg.type === 'cover') {
+          return `
+          <section id="page-${pg.pageNumber}" class="sheet cover-sheet">
+            <div class="cover-inner">
+              <div class="cover-brand">ASTROJI CONSULT</div>
+              <h1 class="cover-title">${isHi ? 'धन योग<br/>संपत्ति एवं समृद्धि रिपोर्ट' : 'DHAN YOGA<br/>WEALTH &amp; PROSPERITY REPORT'}</h1>
+              <div class="cover-sub">${esc(pg.subtitle)}</div>
+              <div style="margin:0 auto 36px;max-width:600px;background:#fffbeb;border:1.5px solid #d97706;border-radius:12px;padding:16px 20px;text-align:center;">
+                <div style="font-size:16.5px;font-weight:700;color:#7c2d12;line-height:1.75;margin-bottom:8px;">
+                  &ldquo;हिरण्यवर्णां हरिणीं सुवर्णरजतस्रजाम्।<br/>चन्द्रां हिरण्मयीं लक्ष्मीं जातवेदो म आवह॥&rdquo;
+                </div>
+                <div style="font-size:13.5px;color:#475569;line-height:1.65;">
+                  • अर्थ: हे अग्निदेव, सोने के समान कांति वाली, स्वर्ण और चांदी की माला धारण करने वाली, चंद्रमा के समान शीतल और ऐश्वर्य प्रदान करने वाली देवी लक्ष्मी को मेरे पास बुलाएं।
+                </div>
+              </div>
+              <div class="cover-birth-label">${isHi ? 'जन्म विवरण' : 'BIRTH DETAILS'}</div>
+              <div class="cover-birth">${esc(pg.birthDetails).replace(/\n/g, '<br/>')}</div>
+              <div class="cover-framework">${esc(pg.framework)}</div>
+              <div class="cover-disclaimer">${esc(pg.disclaimer)}</div>
+            </div>
+            <div class="sheet-footer">
+              <span>${esc(footerLabel)}</span>
+              <span>${pageWord} ${pg.pageNumber}</span>
+            </div>
+          </section>`;
+        }
+
+        const tableHtml = Array.isArray(pg.table) && pg.table.length
+          ? `<table class="d1-table">
+              <thead><tr><th>${isHi ? 'ग्रह' : 'Graha'}</th><th>${isHi ? 'राशि' : 'Sidereal sign'}</th><th>${isHi ? 'अंश' : 'Degree'}</th><th>${isHi ? 'भाव' : 'House'}</th></tr></thead>
+              <tbody>
+                ${pg.table.map((r) => `<tr><td>${esc(r.graha)}</td><td>${esc(r.sign)}</td><td>${esc(r.degree)}</td><td>${esc(r.house)}</td></tr>`).join('')}
+              </tbody>
+            </table>`
+          : '';
+
+        const renderNorthIndianSvg = (chart) => {
+          if (!chart || !Array.isArray(chart.houses) || chart.houses.length !== 12) return '';
+          const hCoords = [
+            [160, 74],  // 1
+            [80, 36],   // 2
+            [36, 80],   // 3
+            [78, 160],  // 4
+            [36, 240],  // 5
+            [80, 284],  // 6
+            [160, 246], // 7
+            [240, 284], // 8
+            [284, 240], // 9
+            [242, 160], // 10
+            [284, 80],  // 11
+            [240, 36]   // 12
+          ];
+          const labels = chart.houses
+            .map((h, i) => {
+              const [x, y] = hCoords[i];
+              const pStr = (h.planets || []).join(' ');
+              return `
+                <text x="${x}" y="${y - 6}" text-anchor="middle" font-size="11" font-weight="700" fill="#64748b">${esc(h.signNum)}</text>
+                ${pStr ? `<text x="${x}" y="${y + 11}" text-anchor="middle" font-size="12.5" font-weight="800" fill="#0f3557">${esc(pStr)}</text>` : ''}
+              `;
+            })
+            .join('');
+          return `
+            <div style="text-align:center;margin:0 0 20px;">
+              <div style="font-size:13px;font-weight:700;color:#0f3557;margin-bottom:8px;">${esc(chart.title || '')}</div>
+              <svg viewBox="0 0 320 320" width="270" height="270" style="background:#ffffff;border:1.5px solid #0f3557;display:inline-block;">
+                <rect x="0" y="0" width="320" height="320" fill="#ffffff" stroke="#0f3557" stroke-width="2" />
+                <line x1="0" y1="0" x2="320" y2="320" stroke="#0f3557" stroke-width="1.4" />
+                <line x1="320" y1="0" x2="0" y2="320" stroke="#0f3557" stroke-width="1.4" />
+                <polygon points="160,0 320,160 160,320 0,160" fill="none" stroke="#0f3557" stroke-width="1.5" />
+                ${labels}
+              </svg>
+            </div>
+          `;
+        };
+
+        const dashaTableHtml = Array.isArray(pg.dashaTable) && pg.dashaTable.length
+          ? `<table class="d1-table">
+              <thead><tr><th>${isHi ? 'महादशा / अंतर्दशा' : 'Mahadasha / Antardasha'}</th><th>${isHi ? 'आयु' : 'Age'}</th><th>${isHi ? 'प्रारंभ तिथि' : 'Start Date'}</th><th>${isHi ? 'समाप्ति तिथि' : 'End Date'}</th></tr></thead>
+              <tbody>
+                ${pg.dashaTable.map((r) => `<tr><td>${esc(r.period)}</td><td>${esc(r.ageRange)}</td><td>${esc(r.startDate)}</td><td>${esc(r.endDate)}</td></tr>`).join('')}
+              </tbody>
+            </table>`
+          : '';
+
+        const closingBlessingHtml = pg.pageNumber === 25
+          ? `<div style="margin-top:28px;background:#fffbeb;border:1.5px solid #d97706;border-radius:12px;padding:18px 22px;text-align:center;">
+              <div style="font-size:17px;font-weight:700;color:#7c2d12;line-height:1.75;margin-bottom:8px;">
+                &ldquo;शान्तिरस्तु शिवं चास्तु शुभं चास्तु धनं तथा।<br/>ऋद्धिरस्तु वृद्धिरस्तु ब्राह्मणानां प्रसादतः॥&rdquo;
+              </div>
+              <div style="font-size:14px;color:#475569;line-height:1.65;margin-bottom:14px;">
+                अर्थ: जीवन में शांति, कल्याण, शुभता, धन-वृद्धि और ऋद्धि-सिद्धि बनी रहे
+              </div>
+              <div style="font-size:19px;font-weight:800;color:#0f3557;margin-bottom:4px;">Thank You</div>
+              <div style="font-size:14px;font-weight:700;color:#b45309;">www.astrojiconsult.com</div>
+            </div>`
+          : '';
+
+        const renderBirthParticularsHtml = (bp) => {
+          if (!bp) return '';
+          const kvTable = (rows) =>
+            `<table class="kv-table"><tbody>${(rows || [])
+              .map(([k, v]) => `<tr><td class="kv-k">${esc(k)} :</td><td class="kv-v">${esc(v)}</td></tr>`)
+              .join('')}</tbody></table>`;
+          return `
+            <div style="background:#fffdf2;border:1px solid #e5d8b2;border-radius:10px;padding:14px 16px;margin-bottom:16px;">
+              <div class="bp-grid-2">
+                <div>${kvTable(bp.topLeft)}</div>
+                <div>${kvTable(bp.topRight)}</div>
+              </div>
+              <hr style="border:none;border-top:1.5px solid #e5d8b2;margin:14px 0;" />
+              <div class="bp-grid-2">
+                <div>
+                  <h3 class="bp-subhead">${isHi ? 'अवकहड़ा चक्र' : 'Avakahada Chakra'}</h3>
+                  ${kvTable(bp.avakahada)}
+                </div>
+                <div>
+                  <h3 class="bp-subhead">${isHi ? 'घातक चक्र' : 'Ghatak Chakra'}</h3>
+                  ${kvTable(bp.ghatak)}
+                </div>
+              </div>
+            </div>`;
+        };
+
+        return `
+        <section id="page-${pg.pageNumber}" class="sheet">
+          <div class="sheet-body">
+            <h2 class="sec-title">${esc(pg.title)}</h2>
+            ${renderBirthParticularsHtml(pg.birthParticulars)}
+            ${tableHtml}
+            ${dashaTableHtml}
+            ${renderNorthIndianSvg(pg.chart)}
+            <div class="prose">${renderBody(pg.body)}</div>
+            ${closingBlessingHtml}
+          </div>
+          <div class="sheet-footer">
+            <span>${esc(footerLabel)}</span>
+            <span>${pageWord} ${pg.pageNumber}</span>
+          </div>
+        </section>`;
+      })
+      .join('');
+
+    return `<!DOCTYPE html>
+<html lang="${isHi ? 'hi' : 'en'}">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>${esc(nativeName)} — ${isHi ? '25-पृष्ठ धन योग रिपोर्ट' : '25-Page Dhan Yoga Report'}</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Noto+Sans+Devanagari:wght@400;600;700;800&family=Noto+Serif+Devanagari:wght@600;700&display=swap" rel="stylesheet" />
+<style>
+  :root { --navy:#0f3557; --navy-deep:#09223a; --gold:#c59b27; --gold-soft:#f3e5ab; --text:#1e293b; --muted:#64748b; --line:#e2d6bc; --bg:#f3efe6; --sheet-bg:#ffffff; }
+  body.theme-white { --bg:#eef2f6; --sheet-bg:#ffffff; }
+  body.theme-parchment { --bg:#ebe3d2; --sheet-bg:#fffdf7; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: "Noto Sans Devanagari", "Segoe UI", system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); }
+  .toolbar { position: sticky; top: 0; z-index: 50; background: linear-gradient(90deg, #09223a 0%, #0f3557 55%, #174973 100%); color:#fff; padding: 11px 20px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; box-shadow:0 4px 16px rgba(9,34,58,0.28); border-bottom: 2px solid var(--gold); }
+  .toolbar-title { font-weight: 700; font-size: 14px; letter-spacing: 0.4px; display:flex; align-items:center; gap:8px; }
+  .toolbar-title::before { content:"✦"; color: var(--gold-soft); font-size: 15px; }
+  .toolbar-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .toolbar select, .toolbar button { padding:7px 13px; border-radius:8px; border:1px solid rgba(243,229,171,0.45); background:rgba(255,255,255,0.12); color:#fff; font-size:12.5px; font-weight:600; cursor:pointer; transition: all 0.18s ease; }
+  .toolbar select option { color:#111; background:#fff; }
+  .toolbar button:hover, .toolbar select:hover { background:rgba(197,155,39,0.28); border-color: var(--gold-soft); }
+  .sheets-wrap { max-width: 850px; margin: 28px auto 48px; padding: 0 14px; display:flex; flex-direction:column; gap:26px; }
+  .sheet { position:relative; background: var(--sheet-bg); border: 1.5px solid #d9cba8; border-radius: 10px; min-height: 1060px; padding: 52px 58px 34px; display:flex; flex-direction:column; justify-content:space-between; box-shadow: 0 10px 30px rgba(15,53,87,0.09), 0 2px 6px rgba(0,0,0,0.04); }
+  .sheet::before { content:""; position:absolute; inset: 12px; border: 1.5px solid var(--gold); border-radius: 5px; pointer-events:none; opacity: 0.65; }
+  .sheet::after { content:""; position:absolute; inset: 16px; border: 0.6px solid rgba(15,53,87,0.22); border-radius: 3px; pointer-events:none; }
+  #page-0::before, #page-0::after { display:none; }
+  .cover-sheet { justify-content: space-between; background: radial-gradient(circle at top center, #fffdf6 0%, var(--sheet-bg) 68%); }
+  .cover-inner { margin-top: 48px; text-align:center; }
+  .cover-brand { font-family: "Cinzel", Georgia, serif; font-size: 16px; font-weight: 800; letter-spacing: 3.5px; color: var(--gold); margin-bottom: 18px; }
+  .cover-brand::before, .cover-brand::after { content:" ✦ "; color: var(--navy); }
+  .cover-title { font-family: "Cinzel", "Noto Serif Devanagari", Georgia, serif; font-size: 32px; line-height: 1.28; font-weight: 800; color: var(--navy); margin: 0 0 16px; letter-spacing: 0.6px; }
+  .cover-sub { font-size: 16px; color: var(--muted); margin-bottom: 28px; padding-bottom: 18px; border-bottom: 1px solid var(--line); display:inline-block; }
+  .cover-birth-label { text-align:center; font-size: 12px; font-weight: 800; color: var(--gold); letter-spacing: 1.8px; margin-bottom: 8px; text-transform: uppercase; }
+  .cover-birth { font-size: 16px; color: var(--navy); font-weight: 600; line-height: 1.75; margin: 0 auto 30px; max-width: 480px; background: #f8fafc; border: 1px solid #dbe4ee; border-radius: 10px; padding: 14px 20px; }
+  .cover-framework { font-size: 13.5px; color: var(--muted); margin-bottom: 28px; letter-spacing: 0.3px; }
+  .cover-disclaimer { text-align:center; font-size: 12px; color: var(--muted); font-style: italic; }
+  .sec-title { margin: 0 0 22px; padding-bottom: 10px; border-bottom: 2px solid var(--gold); font-family: "Noto Serif Devanagari", Georgia, serif; font-size: 24px; font-weight: 800; color: var(--navy); letter-spacing: 0.2px; }
+  .prose p { margin: 0 0 16px; font-size: 16px; line-height: 1.85; color: var(--text); text-align: justify; }
+  .d1-table { width: 100%; border-collapse: collapse; margin: 0 0 22px; font-size: 15px; border-radius: 8px; overflow:hidden; box-shadow: 0 2px 8px rgba(15,53,87,0.05); }
+  .d1-table th { background: linear-gradient(90deg, #0f3557, #1b4d7a); color: #ffffff; text-align:left; padding: 10px 12px; border: 1px solid #0f3557; font-weight: 700; letter-spacing: 0.3px; }
+  .d1-table td { padding: 9px 12px; border: 1px solid #d8e1eb; color: var(--text); }
+  .d1-table tbody tr:nth-child(even) { background: #fbf8f1; }
+  .bp-grid-2 { display:grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .bp-subhead { margin: 0 0 8px; font-size: 16px; font-weight: 800; color: var(--navy); border-bottom: 1.5px solid var(--gold); padding-bottom: 4px; }
+  .kv-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  .kv-table td { padding: 3.5px 4px; vertical-align: top; }
+  .kv-k { font-weight: 700; color: #0f3557; white-space: nowrap; width: 48%; }
+  .kv-v { color: #1e293b; }
+  @media (max-width: 640px) { .bp-grid-2 { grid-template-columns: 1fr; } }
+  .sheet-footer { margin-top: 28px; padding-top: 12px; border-top: 1px solid var(--line); display:flex; justify-content:space-between; align-items:center; font-size: 12px; color: var(--muted); letter-spacing: 0.2px; }
+  .sheet-footer span:last-child { font-weight: 700; color: var(--navy); }
+  @media (max-width: 640px) { .sheet { min-height: auto; padding: 28px 22px 22px; } .sheet::before { inset: 7px; } .sheet::after { inset: 10px; } .cover-inner { margin-top: 16px; } .cover-title { font-size: 23px; } .prose p { text-align: left; font-size: 15px; } }
+  @media print { .toolbar { display:none !important; } body { background:#fff !important; } .sheets-wrap { margin:0; max-width:100%; padding:0; gap:0; } .sheet { border:none; border-radius:0; box-shadow:none; min-height: 282mm; page-break-after: always; padding: 18mm 18mm 14mm; } .sheet:last-child { page-break-after: auto; } }
+</style>
+</head>
+<body>
+  <div class="toolbar">
+    <div class="toolbar-title">ASTROJI CONSULT — ${isHi ? `25-पृष्ठ धन योग रिपोर्ट (${esc(nativeName)})` : `25-Page Dhan Yoga Report (${esc(nativeName)})`}</div>
+    <div class="toolbar-actions">
+      <select onchange="if(this.value){document.getElementById(this.value)?.scrollIntoView({behavior:'smooth'});}">
+        <option value="">${isHi ? 'पृष्ठ चुनें (1–25)...' : 'Jump to Page (1–25)...'}</option>
+        ${navOptions}
+      </select>
+      <select onchange="document.body.className=this.value;">
+        <option value="">🎨 ${isHi ? 'रॉयल आइवरी' : 'Royal Ivory'}</option>
+        <option value="theme-white">⬜ ${isHi ? 'शुद्ध सफेद' : 'Pure White'}</option>
+        <option value="theme-parchment">📜 ${isHi ? 'पर्चमेंट' : 'Warm Parchment'}</option>
+      </select>
+      <button onclick="window.print()">🖨️ ${isHi ? 'प्रिंट / PDF सेव करें' : 'Print / Save PDF'}</button>
+    </div>
+  </div>
+  <div class="sheets-wrap">
+    ${coverImageSheetHtml}
+    ${pagesHtml}
+  </div>
+</body>
+</html>`;
+  };
+
+  const buildAndDownloadDhanYogHtml = async (data, profile) => {
+    const coverImgDataUrl = await loadDhanYogCoverDataUrl();
+    const html = buildDhanYogHtmlString(data, profile, coverImgDataUrl);
+    const isHi = String(data?.language || dhanYogLang || 'en').toLowerCase().startsWith('hi');
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const safeName = (profile?.name || 'Native').replace(/\s+/g, '_');
+    a.href = url;
+    a.download = `${safeName}_Dhan_Yoga_Report_25_Pages${isHi ? '_Hindi' : ''}.html`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handleDownloadDhanYogReport = async () => {
@@ -530,7 +1604,8 @@ const KundaliHub = () => {
         placeOfBirth: birthData.placeOfBirth || 'New Delhi, India',
         gender: birthData.gender || 'male',
         coordinates: coords,
-        timezone: birthData.timezone || 'Asia/Kolkata'
+        timezone: birthData.timezone || 'Asia/Kolkata',
+        language: dhanYogLang
       };
 
       const base = API_BASE_URL || 'http://localhost:5000/api';
@@ -543,7 +1618,11 @@ const KundaliHub = () => {
       const data = await res.json();
       if (data.success) {
         setDhanYogSuccessModal(data);
-        buildAndDownloadDhanYogPdf(data, payload);
+        if (dhanYogLang === 'hi') {
+          buildAndDownloadDhanYogHtml(data, payload);
+        } else {
+          buildAndDownloadDhanYogPdf(data, payload);
+        }
       } else {
         throw new Error(data.error || 'Failed to generate Dhan Yog report');
       }
@@ -568,7 +1647,8 @@ const KundaliHub = () => {
         placeOfBirth: birthData.placeOfBirth || 'New Delhi, India',
         gender: birthData.gender || 'male',
         coordinates: coords,
-        timezone: birthData.timezone || 'Asia/Kolkata'
+        timezone: birthData.timezone || 'Asia/Kolkata',
+        language: report100PageLang
       };
 
       const apiBase = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/+$/, '');
@@ -1836,14 +2916,32 @@ const KundaliHub = () => {
                   <span className="truncate">{uiText.webKundaliReport}</span>
                 </button>
 
-                <button
-                  onClick={handleDownload100PageReport}
-                  disabled={isGenerating100Page}
-                  className="w-full py-2 px-2.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-sm border border-amber-400/50 disabled:opacity-60 cursor-pointer"
-                >
-                  <Sparkles className="h-3.5 w-3.5 flex-shrink-0 text-yellow-200" />
-                  <span className="truncate">{isGenerating100Page ? uiText.generating100PageBtn : uiText.hundredPageKundaliPdf}</span>
-                </button>
+                <div className="w-full flex items-center gap-1.5">
+                  <button
+                    onClick={handleDownload100PageReport}
+                    disabled={isGenerating100Page}
+                    className="flex-1 py-2 px-2.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-sm border border-amber-400/50 disabled:opacity-60 cursor-pointer"
+                  >
+                    <Sparkles className="h-3.5 w-3.5 flex-shrink-0 text-yellow-200" />
+                    <span className="truncate">{isGenerating100Page ? uiText.generating100PageBtn : uiText.hundredPageKundaliPdf}</span>
+                  </button>
+                  <div className="inline-flex rounded-lg border border-amber-300 bg-white p-0.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setReport100PageLang('en')}
+                      className={`px-1.5 py-1 text-[10px] font-bold rounded-md transition cursor-pointer ${report100PageLang === 'en' ? 'bg-amber-600 text-white' : 'text-neutral-700 hover:bg-amber-50'}`}
+                    >
+                      EN
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setReport100PageLang('hi')}
+                      className={`px-1.5 py-1 text-[10px] font-bold rounded-md transition cursor-pointer ${report100PageLang === 'hi' ? 'bg-amber-600 text-white' : 'text-neutral-700 hover:bg-amber-50'}`}
+                    >
+                      हिंदी
+                    </button>
+                  </div>
+                </div>
 
                 <button
                   onClick={scrollToBottom}
@@ -2021,13 +3119,25 @@ const KundaliHub = () => {
 
                 {/* 2. Free Kundali Analysis Action Card */}
                 <div className="p-4 rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50/80 via-white to-teal-50/60 shadow-sm flex flex-col justify-between group">
-                  <div className="flex items-start gap-3 mb-3">
-
-                    <div>
-
-                      <h3 className="text-[22px] font-bold font-serif text-black leading-tight">
-                        {uiText.freeKundaliTitle}
-                      </h3>
+                  <div className="flex items-start justify-between gap-2 mb-3">
+                    <h3 className="text-[22px] font-bold font-serif text-black leading-tight">
+                      {uiText.freeKundaliTitle}
+                    </h3>
+                    <div className="inline-flex rounded-lg border border-emerald-300 bg-white p-0.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setReport40PageLang('en')}
+                        className={`px-2 py-0.5 text-[11px] font-bold rounded-md transition cursor-pointer ${report40PageLang === 'en' ? 'bg-emerald-600 text-white' : 'text-neutral-700 hover:bg-emerald-50'}`}
+                      >
+                        EN
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setReport40PageLang('hi')}
+                        className={`px-2 py-0.5 text-[11px] font-bold rounded-md transition cursor-pointer ${report40PageLang === 'hi' ? 'bg-emerald-600 text-white' : 'text-neutral-700 hover:bg-emerald-50'}`}
+                      >
+                        हिंदी
+                      </button>
                     </div>
                   </div>
 
@@ -2047,13 +3157,25 @@ const KundaliHub = () => {
 
                 {/* 3. Dhan Yog Report Action Card */}
                 <div className="p-4 rounded-2xl border border-amber-300 bg-gradient-to-br from-amber-50/80 via-yellow-50/50 to-orange-50/60 shadow-sm flex flex-col justify-between group">
-                  <div className="flex items-start gap-3 mb-3">
-
-                    <div>
-
-                      <h3 className="text-[22px] font-bold font-serif text-black leading-tight">
-                        {uiText.dhanYogTitle}
-                      </h3>
+                  <div className="flex items-start justify-between gap-2 mb-3">
+                    <h3 className="text-[22px] font-bold font-serif text-black leading-tight">
+                      {uiText.dhanYogTitle}
+                    </h3>
+                    <div className="inline-flex rounded-lg border border-amber-300 bg-white p-0.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setDhanYogLang('en')}
+                        className={`px-2 py-0.5 text-[11px] font-bold rounded-md transition cursor-pointer ${dhanYogLang === 'en' ? 'bg-amber-600 text-white' : 'text-neutral-700 hover:bg-amber-50'}`}
+                      >
+                        EN
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDhanYogLang('hi')}
+                        className={`px-2 py-0.5 text-[11px] font-bold rounded-md transition cursor-pointer ${dhanYogLang === 'hi' ? 'bg-amber-600 text-white' : 'text-neutral-700 hover:bg-amber-50'}`}
+                      >
+                        हिंदी
+                      </button>
                     </div>
                   </div>
 
@@ -2860,7 +3982,7 @@ const KundaliHub = () => {
                   </Link>
                 </li>
                 <li>
-                  <Link to="/ai-astrologer" className="text-neutral-400 hover:text-amber-400 transition">
+                  <Link to="/ai-astrologer" target="_blank" rel="noopener noreferrer" className="text-neutral-400 hover:text-amber-400 transition">
                     {t('AI Vedic Astrologer 24/7')}
                   </Link>
                 </li>
@@ -3122,13 +4244,51 @@ const KundaliHub = () => {
             </div>
 
             {/* Modal Footer */}
-            <div className="p-4 border-t border-neutral-200 bg-neutral-50 flex justify-end gap-2">
-              <button
-                onClick={() => setReportSuccessModal(null)}
-                className="px-5 py-2.5 bg-black hover:bg-neutral-800 text-white text-xs font-bold rounded-xl transition cursor-pointer"
-              >
-                Close Preview
-              </button>
+            <div className="p-4 border-t border-neutral-200 bg-neutral-50 flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex items-center rounded-lg border border-amber-300 bg-white p-0.5">
+                <button
+                  type="button"
+                  disabled={isGenerating100Page}
+                  onClick={() => {
+                    if (reportSuccessModal?.language !== 'en') handleDownload100PageReport('en');
+                    else setReport100PageLang('en');
+                  }}
+                  className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition cursor-pointer disabled:opacity-50 ${report100PageLang === 'en' ? 'bg-amber-600 text-white' : 'text-neutral-700 hover:bg-amber-50'}`}
+                >
+                  EN
+                </button>
+                <button
+                  type="button"
+                  disabled={isGenerating100Page}
+                  onClick={() => {
+                    if (reportSuccessModal?.language !== 'hi') handleDownload100PageReport('hi');
+                    else setReport100PageLang('hi');
+                  }}
+                  className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition cursor-pointer disabled:opacity-50 ${report100PageLang === 'hi' ? 'bg-amber-600 text-white' : 'text-neutral-700 hover:bg-amber-50'}`}
+                >
+                  {isGenerating100Page && report100PageLang === 'hi' ? 'हिंदी तैयार हो रही है...' : 'हिंदी'}
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  onClick={() => buildAndDownload40PagePdf(reportSuccessModal, birthData)}
+                  className="px-4 py-2.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-xl transition cursor-pointer"
+                >
+                  📄 Download PDF
+                </button>
+                <button
+                  onClick={() => buildAndDownload40PageHtml(reportSuccessModal, birthData)}
+                  className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition cursor-pointer"
+                >
+                  🌐 Download HTML
+                </button>
+                <button
+                  onClick={() => setReportSuccessModal(null)}
+                  className="px-5 py-2.5 bg-black hover:bg-neutral-800 text-white text-xs font-bold rounded-xl transition cursor-pointer"
+                >
+                  Close Preview
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -3243,11 +4403,23 @@ const KundaliHub = () => {
             </div>
 
             {/* Modal Footer */}
-            <div className="p-4 border-t border-neutral-200 bg-neutral-50 flex items-center justify-between gap-3">
+            <div className="p-4 border-t border-neutral-200 bg-neutral-50 flex flex-wrap items-center justify-between gap-3">
               <span className="text-[11px] text-neutral-500 font-medium">
                 Complete 40-page Hybrid Kundali generated & ready
               </span>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                <button
+                  onClick={() => buildAndDownload40PagePdf(report40PageModal, birthData)}
+                  className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition cursor-pointer shadow-sm"
+                >
+                  📄 Download PDF
+                </button>
+                <button
+                  onClick={() => buildAndDownload40PageHtml(report40PageModal, birthData)}
+                  className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition cursor-pointer shadow-sm"
+                >
+                  🌐 Download HTML
+                </button>
                 <button
                   onClick={() => setReport40PageModal(null)}
                   className="px-5 py-2.5 bg-black hover:bg-neutral-800 text-white text-xs font-bold rounded-xl transition cursor-pointer"
@@ -3358,13 +4530,19 @@ const KundaliHub = () => {
               <span className="text-[11px] text-neutral-500 font-medium">
                 Complete 25-page PDF compiled & ready
               </span>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <button
                   onClick={() => buildAndDownloadDhanYogPdf(dhanYogSuccessModal, birthData)}
-                  className="px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-xl transition cursor-pointer flex items-center gap-1.5"
+                  className="px-4 py-2.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-xl transition cursor-pointer flex items-center gap-1.5"
                 >
                   <FileText className="h-3.5 w-3.5" />
                   Download PDF
+                </button>
+                <button
+                  onClick={() => buildAndDownloadDhanYogHtml(dhanYogSuccessModal, birthData)}
+                  className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition cursor-pointer flex items-center gap-1.5"
+                >
+                  🌐 Download HTML
                 </button>
                 <button
                   onClick={() => setDhanYogSuccessModal(null)}

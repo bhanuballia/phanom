@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { BookOpen, Sparkles, Gem, ShieldAlert, Heart, Sun, Flame, Droplets, Wind, Mountain, RefreshCw, Palette, Calendar, Layers, Compass, Triangle, Leaf, Moon, Printer, FileText, Clock, CheckCircle } from 'lucide-react';
+import { BookOpen, Sparkles, Gem, ShieldAlert, Heart, Sun, Flame, Droplets, Wind, Mountain, RefreshCw, Palette, Calendar, Layers, Compass, Triangle, Leaf, Moon, Printer, FileText, Clock, CheckCircle, Download } from 'lucide-react';
 import remediesData from '../data/encyclopediaRemedies.json';
 import { PYTHON_ASTRO_URL } from '../services/api';
+import { generate40PageRemediesHtml } from '../utils/remedies40PageHtmlGenerator';
 
-export default function EncyclopediaRemediesViewer() {
+export default function EncyclopediaRemediesViewer({ userData = null }) {
   const [selectedTab, setSelectedTab] = useState('personalizedReport'); // Default to Personalized Report
   const [selectedLagna, setSelectedLagna] = useState('Aries');
   const [selectedPlanet, setSelectedPlanet] = useState('Sun');
@@ -24,6 +25,67 @@ export default function EncyclopediaRemediesViewer() {
   const [currentNakshatraLoading, setCurrentNakshatraLoading] = useState(false);
 
   const [userChartData, setUserChartData] = useState(null);
+  const [remediesReportLang, setRemediesReportLang] = useState('en');
+
+  const handleDownload40PageRemediesHtml = async () => {
+    try {
+      let coverDataUrl = '';
+      try {
+        const imgResp = await fetch('/images/saptarishi-blessing.png');
+        if (imgResp.ok) {
+          const imgBlob = await imgResp.blob();
+          coverDataUrl = await new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(reader.result || '');
+            reader.onerror = () => resolve('');
+            reader.readAsDataURL(imgBlob);
+          });
+        }
+      } catch {
+        // Fallback gracefully if image is not found
+      }
+
+      // Always merge freshest worksheetData + kundaliFormData + userData prop
+      let freshWorksheet = userChartData;
+      try {
+        const wsRaw = localStorage.getItem('worksheetData');
+        if (wsRaw) freshWorksheet = JSON.parse(wsRaw);
+      } catch {}
+      let formFallback = {};
+      try {
+        const fRaw = localStorage.getItem('kundaliFormData');
+        if (fRaw) formFallback = JSON.parse(fRaw);
+      } catch {}
+
+      const mergedChartData = {
+        ...(freshWorksheet || {}),
+        basic_details: {
+          ...(freshWorksheet?.basic_details || freshWorksheet?.basic || {}),
+          name: userData?.name || formFallback?.name || freshWorksheet?.basic_details?.name || freshWorksheet?.basic?.name || 'Native',
+          birth_date: userData?.date || formFallback?.date || freshWorksheet?.basic_details?.birth_date || freshWorksheet?.basic?.date || '',
+          birth_time: userData?.time || formFallback?.time || freshWorksheet?.basic_details?.birth_time || freshWorksheet?.basic?.time || '',
+          place: userData?.place || formFallback?.place || formFallback?.placeOfBirth || formFallback?.city || freshWorksheet?.basic_details?.place || freshWorksheet?.basic_details?.place_of_birth || 'India'
+        }
+      };
+
+      const html = generate40PageRemediesHtml(mergedChartData, userAscendant || selectedLagna, remediesReportLang, coverDataUrl);
+      const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const rawName = mergedChartData.basic_details.name || 'Native';
+      const safeName = String(rawName).replace(/[^a-zA-Z0-9_-]+/g, '_');
+      const suffix = remediesReportLang === 'hi' ? 'Hindi' : 'English';
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${safeName}_40Page_Vedic_Remedies_Report_${suffix}.html`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      console.error('Error downloading 40-Page Remedies Report:', err);
+      alert('Unable to generate the 40-Page Remedies Report HTML. Please try again.');
+    }
+  };
 
   // --- Gemstone Compatibility, Consecration & Upratna Wizard State ---
   const [selectedGemTest, setSelectedGemTest] = useState('Ruby');
@@ -407,12 +469,47 @@ export default function EncyclopediaRemediesViewer() {
                 </p>
               </div>
             </div>
-            {userAscendant && (
-              <div className="hidden lg:flex flex-col items-end bg-white/10 border border-white/30 px-4 py-2 rounded-2xl backdrop-blur-sm">
-                <span className="text-[20px] text-amber-600 font-semibold uppercase">Auto Detected Lagna</span>
-                <span className="text-[22px] font-bold text-black">{userAscendant}</span>
+            <div className="flex flex-wrap items-center gap-3">
+              {/* EN | हिंदी toggle for 40-Page Remedies Report */}
+              <div className="inline-flex rounded-xl border border-amber-400 bg-white/90 p-1 shadow-sm">
+                <button
+                  type="button"
+                  onClick={() => setRemediesReportLang('en')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                    remediesReportLang === 'en' ? 'bg-amber-600 text-white shadow-sm' : 'text-amber-900 hover:bg-amber-50'
+                  }`}
+                >
+                  EN
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRemediesReportLang('hi')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                    remediesReportLang === 'hi' ? 'bg-amber-600 text-white shadow-sm' : 'text-amber-900 hover:bg-amber-50'
+                  }`}
+                >
+                  हिंदी
+                </button>
               </div>
-            )}
+
+              {/* Download 40-Page Remedies Report (.html) */}
+              <button
+                type="button"
+                onClick={handleDownload40PageRemediesHtml}
+                className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-700 hover:to-orange-700 text-white font-bold text-sm shadow-lg transition cursor-pointer"
+                title="Download 40-Page Personalized Vedic Remedies Report (.html)"
+              >
+                <Download className="w-4 h-4" />
+                <span>Download Remedies Report</span>
+              </button>
+
+              {userAscendant && (
+                <div className="hidden lg:flex flex-col items-end bg-white/10 border border-white/30 px-4 py-2 rounded-2xl backdrop-blur-sm">
+                  <span className="text-[20px] text-amber-600 font-semibold uppercase">Auto Detected Lagna</span>
+                  <span className="text-[22px] font-bold text-black">{userAscendant}</span>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 

@@ -138,26 +138,25 @@ const MatchmakingPage = () => {
         }))
       };
 
-      // Try via direct backend proxy or Python engine
+      // Try direct Python engine first (port 8000), then fallback to /api proxy
       let data = null;
-      try {
-        const response = await fetch('/api/matchmaking/multi', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
-        if (response.ok) {
-          data = await response.json();
-        }
-      } catch (err) {
-        // Fallback to direct Python engine url
-        const response = await fetch(`${MATCHMAKING_API_BASE}/api/matchmaking/multi`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
-        if (response.ok) {
-          data = await response.json();
+      const endpoints = [
+        `${MATCHMAKING_API_BASE}/api/matchmaking/multi`,
+        '/api/matchmaking/multi'
+      ];
+      for (const url of endpoints) {
+        try {
+          const response = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          if (response.ok) {
+            data = await response.json();
+            break;
+          }
+        } catch {
+          // try next endpoint
         }
       }
 
@@ -172,6 +171,72 @@ const MatchmakingPage = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleDownloadMatchmakingHtml = () => {
+    if (!activeReportData) return;
+    const container = document.getElementById('deep-matchmaking-report-root');
+    if (!container) return;
+
+    const brideName = `${activeReportData.bride_info?.title || ''} ${activeReportData.bride_info?.name || 'Bride'}`.trim();
+    const groomName = `${activeReportData.groom_info?.title || ''} ${activeReportData.groom_info?.name || 'Groom'}`.trim();
+    const safeFile = `Matchmaking_Report_${brideName}_and_${groomName}`.replace(/[^a-zA-Z0-9_-]+/g, '_');
+
+    let collectedCss = '';
+    for (const sheet of Array.from(document.styleSheets)) {
+      try {
+        for (const rule of Array.from(sheet.cssRules || [])) {
+          collectedCss += rule.cssText + '\n';
+        }
+      } catch {
+        // Skip cross-origin sheets
+      }
+    }
+
+    const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Deep Matchmaking Analysis — ${brideName} &amp; ${groomName}</title>
+<style>
+${collectedCss}
+body { margin: 0; background: #f8fafc; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
+.export-topbar { position: sticky; top: 0; z-index: 999; background: linear-gradient(90deg, #7c2d12, #b45309); color: #fff; padding: 10px 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; box-shadow: 0 4px 14px rgba(0,0,0,0.18); }
+.export-topbar button { padding: 7px 14px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.4); background: rgba(255,255,255,0.18); color: #fff; font-weight: 700; font-size: 12.5px; cursor: pointer; }
+.export-topbar button:hover { background: rgba(255,255,255,0.3); }
+.export-brand { text-align: center; padding: 20px 16px 12px; background: #fffbeb; border-bottom: 2px solid #d97706; }
+.export-brand h1 { margin: 0; font-size: 22px; font-weight: 800; color: #7c2d12; letter-spacing: 2px; }
+.export-brand p { margin: 4px 0 0; font-size: 13px; color: #b45309; font-weight: 700; }
+.export-footer { text-align: center; padding: 18px; font-size: 12.5px; color: #7c2d12; font-weight: 700; background: #fffbeb; border-top: 1.5px solid #fde68a; margin-top: 24px; }
+@media print { .export-topbar { display: none !important; } body { background: #fff !important; } }
+</style>
+</head>
+<body>
+  <div class="export-topbar">
+    <strong>✦ Deep Matchmaking Analysis — ${brideName} &amp; ${groomName}</strong>
+    <button onclick="window.print()">🖨️ Print / Save PDF</button>
+  </div>
+  <div class="export-brand">
+    <h1>ASTROJI CONSULT</h1>
+    <p>www.astrojiconsult.com • Kundali Matching &amp; Ashtakoota Analysis</p>
+  </div>
+  <div style="max-width: 1200px; margin: 0 auto; padding: 16px;">
+    ${container.innerHTML}
+  </div>
+  <div class="export-footer">✦ AstroJi Consult • www.astrojiconsult.com • Vedic Kundali Matching Report ✦</div>
+</body>
+</html>`;
+
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${safeFile}.html`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const renderProfileForm = (data, onChange, placeOnSelect, theme = 'amber') => {
@@ -558,7 +623,7 @@ const MatchmakingPage = () => {
       {/* Detailed Full Report View (CompatibilityDashboard) */}
       {activeReportData && (
         <div className="relative">
-          <div className="fixed top-20 left-4 sm:left-8 z-50">
+          <div className="fixed top-20 left-4 sm:left-8 z-50 flex flex-wrap items-center gap-2.5">
             <button
               onClick={() => setActiveReportData(null)}
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-amber-400 hover:bg-amber-300 text-neutral-900 font-extrabold text-xs uppercase tracking-wider shadow-2xl border border-amber-500 transition-all cursor-pointer"
@@ -566,17 +631,25 @@ const MatchmakingPage = () => {
               <ArrowLeft className="w-4 h-4" />
               <span>← Back to Leaderboard</span>
             </button>
+            <button
+              onClick={handleDownloadMatchmakingHtml}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs uppercase tracking-wider shadow-2xl border border-emerald-500 transition-all cursor-pointer"
+            >
+              <span>🌐 Download HTML (.html)</span>
+            </button>
           </div>
 
-          <CompatibilityDashboard
-            bride={`${activeReportData.bride_info.title} ${activeReportData.bride_info.name}`}
-            groom={`${activeReportData.groom_info.title} ${activeReportData.groom_info.name}`}
-            brideFullData={activeReportData.bride_info}
-            groomFullData={activeReportData.groom_info}
-            report={activeReportData.report}
-            bride_vimshottari={activeReportData.bride_vimshottari}
-            groom_vimshottari={activeReportData.groom_vimshottari}
-          />
+          <div id="deep-matchmaking-report-root">
+            <CompatibilityDashboard
+              bride={`${activeReportData.bride_info.title} ${activeReportData.bride_info.name}`}
+              groom={`${activeReportData.groom_info.title} ${activeReportData.groom_info.name}`}
+              brideFullData={activeReportData.bride_info}
+              groomFullData={activeReportData.groom_info}
+              report={activeReportData.report}
+              bride_vimshottari={activeReportData.bride_vimshottari}
+              groom_vimshottari={activeReportData.groom_vimshottari}
+            />
+          </div>
         </div>
       )}
 
@@ -677,7 +750,7 @@ const MatchmakingPage = () => {
                 <ul className="space-y-2 text-[16px]">
                   <li><Link to="/live-astrologers" className="text-indigo-400 hover:text-amber-400 transition">Live Video Consultation</Link></li>
                   <li><Link to="/live-chat" className="text-indigo-400 hover:text-amber-400 transition">Live Chat with Astrologer</Link></li>
-                  <li><Link to="/ai-astrologer" className="text-indigo-400 hover:text-amber-400 transition">AI Vedic Astrologer 24/7</Link></li>
+                  <li><Link to="/ai-astrologer" target="_blank" rel="noopener noreferrer" className="text-indigo-400 hover:text-amber-400 transition">AI Vedic Astrologer 24/7</Link></li>
                   <li><Link to="/shop" className="text-indigo-400 hover:text-amber-400 transition">Astro Shop & Gemstones</Link></li>
                 </ul>
               </div>

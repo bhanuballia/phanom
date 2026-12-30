@@ -627,6 +627,8 @@ const Navigation = () => {
                     <Link
                       key={item.name}
                       to={item.path}
+                      target={item.path === '/ai-astrologer' ? '_blank' : undefined}
+                      rel={item.path === '/ai-astrologer' ? 'noopener noreferrer' : undefined}
                       onClick={() => setIsOpen(false)}
                       className={`flex items-center space-x-3 px-4 py-3 rounded-xl font-medium transition-all duration-300 ${isActivePath(item.path)
                         ? 'bg-amber-50 text-amber-700 border border-amber-300 font-bold'

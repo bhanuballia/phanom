@@ -667,12 +667,19 @@ if (io) {
     // --- LIVE CHAT (REAL PERSON) CHANNELS ---
 
     // Join a private chat room between user and astrologer
+    // Track per-stream Private Message Price (minimum ₹15)
+    if (!global.__streamPrivateMsgPrices) {
+      global.__streamPrivateMsgPrices = new Map();
+    }
+
     // --- LIVE STREAM (GROUP + PRIVATE Q&A) CHAT ---
     socket.on('join-stream-chat', (payload) => {
       const astrologerId = typeof payload === 'object' ? payload.astrologerId : payload;
       const isAstrologer = typeof payload === 'object' ? Boolean(payload.isAstrologer) : false;
       if (!astrologerId) return;
       socket.join(`stream_${astrologerId}`);
+      const currentPvtPrice = global.__streamPrivateMsgPrices.get(String(astrologerId)) || 15;
+      socket.emit('stream-private-msg-price', { price: currentPvtPrice });
       if (isAstrologer) {
         socket.join(`stream_host_${astrologerId}`);
       }
@@ -831,6 +838,18 @@ if (io) {
         enabled: Boolean(enabled),
         seconds: Number(seconds) || 20,
       });
+    });
+
+    // 4b. Private Message Price Update (Minimum ₹15 enforced server-side)
+    socket.on('stream-private-msg-price', (data) => {
+      const { astrologerId, price } = data || {};
+      if (!astrologerId) return;
+      const safePrice = Math.max(15, Math.floor(Number(price) || 15));
+      if (!global.__streamPrivateMsgPrices) {
+        global.__streamPrivateMsgPrices = new Map();
+      }
+      global.__streamPrivateMsgPrices.set(String(astrologerId), safePrice);
+      io.to(`stream_${astrologerId}`).emit('stream-private-msg-price', { price: safePrice });
     });
 
     // 5. Astrologer Moderation: Mute / Kick User

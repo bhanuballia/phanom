@@ -3524,7 +3524,7 @@ exports.getDailyHoroscope = async (req, res) => {
   exports.generate100PagePDF = async (req, res) => {
     try {
       const { generate100PageData } = require('../services/hybridKundaliService');
-      const { name, dateOfBirth, timeOfBirth, placeOfBirth, gender, coordinates, timezone } = req.body;
+      const { name, dateOfBirth, timeOfBirth, placeOfBirth, gender, coordinates, timezone, language } = req.body;
 
       const payload = {
         name: name || 'Native',
@@ -3534,14 +3534,577 @@ exports.getDailyHoroscope = async (req, res) => {
         gender: gender || 'male',
         coordinates: coordinates,
         timezone: timezone || 'Asia/Kolkata',
-        tz_offset: 5.5
+        tz_offset: 5.5,
+        language: language || 'en'
       };
 
       console.log(`\n🚀 [100PageKundali] Starting Hybrid 100-Page Generation for: ${payload.name}`);
       const result = await generate100PageData(payload);
 
+      // Build Birth Details + Avakahada Chakra + Ghatak Chakra + North Indian D1 Lagna Kundali
+      const isHi = String(payload.language || 'en').toLowerCase().startsWith('hi');
+      const rawAstro = result.raw_astronomical_data || {};
+      const basicDet = rawAstro.basic_details || {};
+      const panch = rawAstro.panchang || {};
+      const kdArr = Array.isArray(rawAstro.kundli_details) ? rawAstro.kundli_details : [];
+      const kdMap = {};
+      for (const item of kdArr) {
+        if (item && item.label) kdMap[String(item.label).toLowerCase()] = item.value;
+      }
+      const HI_SIGNS = { Aries: 'मेष', Taurus: 'वृषभ', Gemini: 'मिथुन', Cancer: 'कर्क', Leo: 'सिंह', Virgo: 'कन्या', Libra: 'तुला', Scorpio: 'वृश्चिक', Sagittarius: 'धनु', Capricorn: 'मकर', Aquarius: 'कुंभ', Pisces: 'मीन' };
+      const HI_PLANETS = { Sun: 'सूर्य', Moon: 'चंद्र', Mars: 'मंगल', Mercury: 'बुध', Jupiter: 'गुरु', Venus: 'शुक्र', Saturn: 'शनि', Rahu: 'राहु', Ketu: 'केतु' };
+      const SIGN_LORDS = { Aries: 'Mars', Taurus: 'Venus', Gemini: 'Mercury', Cancer: 'Moon', Leo: 'Sun', Virgo: 'Mercury', Libra: 'Venus', Scorpio: 'Mars', Sagittarius: 'Jupiter', Capricorn: 'Saturn', Aquarius: 'Saturn', Pisces: 'Jupiter' };
+      const GHATAK_BY_MOON = {
+        Aries: { masa: 'Kartika', tithi: '1, 6, 11', day: 'Sunday', nakshatra: 'Magha', prahar: '1', lagna: 'Aries', yoga: 'Vishkumbha', karana: 'Bava' },
+        Taurus: { masa: 'Margashirsha', tithi: '5, 10, 15', day: 'Saturday', nakshatra: 'Hasta', prahar: '4', lagna: 'Virgo', yoga: 'Priti', karana: 'Balava' },
+        Gemini: { masa: 'Ashadha', tithi: '2, 7, 12', day: 'Monday', nakshatra: 'Swati', prahar: '2', lagna: 'Libra', yoga: 'Ayushman', karana: 'Kaulava' },
+        Cancer: { masa: 'Pausha', tithi: '2, 7, 12', day: 'Wednesday', nakshatra: 'Anuradha', prahar: '1', lagna: 'Scorpio', yoga: 'Saubhagya', karana: 'Taitila' },
+        Leo: { masa: 'Jyeshtha', tithi: '3, 8, 13', day: 'Saturday', nakshatra: 'Mula', prahar: '1', lagna: 'Sagittarius', yoga: 'Shobhana', karana: 'Gara' },
+        Virgo: { masa: 'Bhadrapada', tithi: '5, 10, 15', day: 'Saturday', nakshatra: 'Shravana', prahar: '1', lagna: 'Capricorn', yoga: 'Atiganda', karana: 'Vanija' },
+        Libra: { masa: 'Shravana', tithi: '4, 9, 14', day: 'Thursday', nakshatra: 'Shatabhisha', prahar: '4', lagna: 'Aquarius', yoga: 'Sukarma', karana: 'Vishti' },
+        Scorpio: { masa: 'Ashwin', tithi: '1, 6, 11', day: 'Friday', nakshatra: 'Revati', prahar: '1', lagna: 'Pisces', yoga: 'Dhriti', karana: 'Bava' },
+        Sagittarius: { masa: 'Shravana', tithi: '3, 8, 13', day: 'Friday', nakshatra: 'Ashwini', prahar: '3', lagna: 'Aries', yoga: 'Shoola', karana: 'Balava' },
+        Capricorn: { masa: 'Vaishakha', tithi: '4, 9, 14', day: 'Tuesday', nakshatra: 'Rohini', prahar: '4', lagna: 'Taurus', yoga: 'Ganda', karana: 'Kaulava' },
+        Aquarius: { masa: 'Margashirsha', tithi: '3, 8, 13', day: 'Thursday', nakshatra: 'Ardra', prahar: '4', lagna: 'Gemini', yoga: 'Vriddhi', karana: 'Taitila' },
+        Pisces: { masa: 'Pausha', tithi: '5, 10, 15', day: 'Friday', nakshatra: 'Ashlesha', prahar: '4', lagna: 'Cancer', yoga: 'Dhruva', karana: 'Gara' }
+      };
+      const trS = (s) => (isHi ? (HI_SIGNS[s] || s) : s);
+      const trP = (p) => (isHi ? (HI_PLANETS[p] || p) : p);
+      const ascSign = result.ai_synthesis_context?.native?.ascendant_sign || basicDet.ascendant || 'Aries';
+      const mSign = result.ai_synthesis_context?.native?.moon_sign || basicDet.sign || 'Taurus';
+      const nak = result.ai_synthesis_context?.native?.nakshatra || basicDet.nakshatra || 'Ashwini';
+      const dobDt = new Date(payload.date || '1990-01-01');
+      const dobYear = Number.isNaN(dobDt.getTime()) ? 1990 : dobDt.getFullYear();
+      const wd = isHi
+        ? ['रविवार', 'सोमवार', 'मंगलवार', 'बुधवार', 'गुरुवार', 'शुक्रवार', 'शनिवार'][dobDt.getDay() || 0]
+        : ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][dobDt.getDay() || 0];
+      const gh = GHATAK_BY_MOON[mSign] || GHATAK_BY_MOON.Aries;
+
+      const birthParticulars = {
+        topLeft: [
+          [isHi ? 'जन्म तिथि' : 'Date of Birth', `${payload.date || '—'} (${wd})`],
+          [isHi ? 'जन्म समय' : 'Time of Birth', payload.time || '—'],
+          [isHi ? 'जन्म स्थान' : 'Place of Birth', payload.placeOfBirth || '—'],
+          [isHi ? 'अक्षांश (Latitude)' : 'Latitude', basicDet.lat !== undefined ? `${Number(basicDet.lat).toFixed(4)}° N` : (payload.coordinates || '—')],
+          [isHi ? 'देशांतर (Longitude)' : 'Longitude', basicDet.lon !== undefined ? `${Number(basicDet.lon).toFixed(4)}° E` : '—'],
+          [isHi ? 'समय क्षेत्र' : 'Time Zone', payload.timezone || 'Asia/Kolkata (+05:30)']
+        ],
+        topRight: [
+          [isHi ? 'अयनांश' : 'Ayanamsha', isHi ? 'लाहिड़ी (चित्रापक्ष)' : 'N.C. Lahiri (Chitrapaksha)'],
+          [isHi ? 'विक्रम संवत' : 'Vikram Samvat', String(dobYear + 57)],
+          [isHi ? 'शक संवत' : 'Saka Samvat', String(dobYear - 78)],
+          [isHi ? 'लग्न' : 'Ascendant (Lagna)', trS(ascSign)],
+          [isHi ? 'चंद्र राशि' : 'Moon Sign (Rashi)', trS(mSign)],
+          [isHi ? 'पंचांग आधार' : 'Ephemeris', 'Swiss Ephemeris (Nirayana)']
+        ],
+        avakahada: [
+          [isHi ? 'लग्न' : 'Lagna (Ascendant)', trS(ascSign)],
+          [isHi ? 'लग्नेश' : 'Lagna Lord', trP(SIGN_LORDS[ascSign] || '—')],
+          [isHi ? 'राशि (चंद्र)' : 'Rashi (Moon-sign)', trS(mSign)],
+          [isHi ? 'राशि स्वामी' : 'Rashi Lord', trP(kdMap['sign lord'] || SIGN_LORDS[mSign] || '—')],
+          [isHi ? 'नक्षत्र' : 'Nakshatra', kdMap['nakshatra'] || panch?.nakshatra?.nakshatra_name || nak],
+          [isHi ? 'नक्षत्र स्वामी' : 'Nakshatra Lord', trP(kdMap['nakshatra lord'] || '—')],
+          [isHi ? 'चरण (पाद)' : 'Nakshatra Charan', String(kdMap['charan'] || panch?.nakshatra?.pada || '1')],
+          [isHi ? 'पाया' : 'Paya', kdMap['paya'] || '—'],
+          [isHi ? 'तिथि' : 'Tithi', kdMap['tithi'] || panch?.tithi?.tithi_name || '—'],
+          [isHi ? 'योग' : 'Yoga', kdMap['yog'] || panch?.yoga?.yoga_name || '—'],
+          [isHi ? 'करण' : 'Karana', kdMap['karan'] || panch?.karana?.karana_name || '—'],
+          [isHi ? 'गण' : 'Gana', kdMap['gan'] || '—'],
+          [isHi ? 'वर्ण' : 'Varna', kdMap['varna'] || '—'],
+          [isHi ? 'योनि' : 'Yoni', kdMap['yoni'] || '—'],
+          [isHi ? 'वश्य' : 'Vashya', kdMap['vashya'] || '—'],
+          [isHi ? 'तत्व' : 'Tatwa', kdMap['tatva'] || '—'],
+          [isHi ? 'नाड़ी' : 'Nadi', kdMap['nadi'] || '—'],
+          [isHi ? 'युंजा' : 'Yunja', kdMap['yunja'] || '—'],
+          [isHi ? 'नामाक्षर (आद्याक्षर)' : 'Adyakshara (First Letter)', kdMap['name alphabet'] || '—']
+        ],
+        ghatak: [
+          [isHi ? 'घातक राशि' : 'Rashi', trS(mSign)],
+          [isHi ? 'घातक मास' : 'Masa', gh.masa],
+          [isHi ? 'घातक तिथि' : 'Tithi', gh.tithi],
+          [isHi ? 'घातक वार' : 'Day', gh.day],
+          [isHi ? 'घातक नक्षत्र' : 'Nakshatra', gh.nakshatra],
+          [isHi ? 'घातक प्रहर' : 'Prahar', gh.prahar],
+          [isHi ? 'घातक लग्न' : 'Lagna', trS(gh.lagna)],
+          [isHi ? 'घातक योग' : 'Yoga', gh.yoga],
+          [isHi ? 'घातक करण' : 'Karana', gh.karana]
+        ]
+      };
+
+      const ABBR_EN = { Sun: 'Su', Moon: 'Mo', Mars: 'Ma', Mercury: 'Me', Jupiter: 'Ju', Venus: 'Ve', Saturn: 'Sa', Rahu: 'Ra', Ketu: 'Ke' };
+      const ABBR_HI = { Sun: 'सू', Moon: 'चं', Mars: 'मं', Mercury: 'बु', Jupiter: 'गु', Venus: 'शु', Saturn: 'श', Rahu: 'रा', Ketu: 'के' };
+      const d1Varga = rawAstro.vargas?.d1 || rawAstro.vargas?.D1 || null;
+      let chartD1 = null;
+      if (d1Varga && d1Varga.houses) {
+        const houses = Array.from({ length: 12 }, (_, idx) => {
+          const hObj = d1Varga.houses[String(idx + 1)] || d1Varga.houses[idx + 1] || {};
+          const signNum = typeof hObj.sign_index === 'number' ? hObj.sign_index + 1 : (idx + 1);
+          const rawPlanets = Array.isArray(hObj.planets)
+            ? hObj.planets
+            : String(hObj.planets || '').split(/[\s,]+/).filter(Boolean);
+          return {
+            house: idx + 1,
+            signNum,
+            planets: rawPlanets.map(p => (isHi ? (ABBR_HI[p] || p) : (ABBR_EN[p] || p)))
+          };
+        });
+        chartD1 = {
+          title: isHi ? 'लग्न कुंडली (D1 — उत्तर भारतीय शैली)' : 'Lagna Kundali (D1 — North Indian Style)',
+          houses
+        };
+      }
+
+      // Build Vimshottari Dasha Table (Current Age -> Next 10 Years) with per-dasha analysis
+      const parseDMY100 = (str) => {
+        if (!str) return null;
+        const parts = String(str).trim().split(/[\/\-]/);
+        if (parts.length !== 3) return null;
+        if (parts[0].length === 4) return new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+        return new Date(Number(parts[2]), Number(parts[1]) - 1, Number(parts[0]));
+      };
+      const nowDt100 = new Date();
+      const tenYrs100 = new Date(nowDt100.getFullYear() + 10, nowDt100.getMonth(), nowDt100.getDate());
+      const ageAt100 = (dt) => {
+        if (!dt || Number.isNaN(dobDt.getTime())) return '—';
+        return Math.max(0, (dt.getTime() - dobDt.getTime()) / (365.2425 * 24 * 3600 * 1000)).toFixed(1);
+      };
+      const pPosArr100 = Array.isArray(rawAstro.planet_positions) ? rawAstro.planet_positions : [];
+      const pHouseMap100 = {};
+      for (const p of pPosArr100) {
+        if (p && p.planet) pHouseMap100[p.planet] = { house: p.house, sign: p.sign };
+      }
+      const PLANET_THEMES_EN = {
+        Sun: 'authority, leadership, recognition, vitality, and career visibility',
+        Moon: 'emotional balance, domestic comfort, public rapport, and liquid savings',
+        Mars: 'initiative, courage, property, competition, and decisive execution',
+        Mercury: 'communication, intellect, business acumen, networking, and analytics',
+        Jupiter: 'wisdom, expansion, prosperity, mentorship, and dharmic growth',
+        Venus: 'relationships, creativity, comforts, luxury, and partnership gains',
+        Saturn: 'discipline, long-term structure, karmic maturity, and steady consolidation',
+        Rahu: 'ambition, unconventional breakthroughs, foreign links, and rapid shifts',
+        Ketu: 'spiritual insight, detachment, research, and inner transformation'
+      };
+      const PLANET_THEMES_HI = {
+        Sun: 'नेतृत्व, मान-सम्मान, सरकारी/उच्च पद, आत्मविश्वास और करियर प्रगति',
+        Moon: 'मानसिक संतुलन, पारिवारिक सुख, जनसंपर्क और तरल धन-संचय',
+        Mars: 'साहस, पराक्रम, भूमि-भवन, प्रतिस्पर्धा में विजय और निर्णायक कार्य',
+        Mercury: 'बुद्धि, संवाद कौशल, व्यापार, नेटवर्किंग और वित्तीय विश्लेषण',
+        Jupiter: 'ज्ञान, समृद्धि, भाग्य-वृद्धि, गुरु कृपा और दीर्घकालिक विस्तार',
+        Venus: 'वैवाहिक सुख, कला, ऐश्वर्य, साझेदारी लाभ और भौतिक समृद्धि',
+        Saturn: 'अनुशासन, स्थायी सफलता, कर्मफल, धैर्य और दीर्घकालिक मजबूती',
+        Rahu: 'महत्वाकांक्षा, अचानक उन्नति, विदेशी अवसर और नवीन प्रयोग',
+        Ketu: 'आध्यात्मिक उन्नति, शोध, अंतर्ज्ञान और आंतरिक रूपांतरण'
+      };
+      const buildDashaAnalysis = (mdLord, adLord) => {
+        const mdInfo = pHouseMap100[mdLord] || {};
+        const adInfo = pHouseMap100[adLord] || {};
+        if (isHi) {
+          const mdTheme = PLANET_THEMES_HI[mdLord] || 'जीवन विकास और कर्मफल';
+          const adTheme = PLANET_THEMES_HI[adLord] || 'विशिष्ट अवसर और संतुलन';
+          const hTxt = adInfo.house ? `अंतर्दशा स्वामी ${trP(adLord)} भाव ${adInfo.house} (${trS(adInfo.sign || '')}) में स्थित होकर ` : '';
+          return `${trP(mdLord)} महादशा (${mdTheme}) के अंतर्गत ${hTxt}${adTheme} को सक्रिय करता है। इस अवधि में अनुशासित योजना और विवेकपूर्ण निर्णय से श्रेष्ठ लाभ मिलता है।`;
+        }
+        const mdTheme = PLANET_THEMES_EN[mdLord] || 'life growth and karmic fruition';
+        const adTheme = PLANET_THEMES_EN[adLord] || 'targeted progress and balance';
+        const hTxt = adInfo.house ? `Antardasha lord ${adLord} in House ${adInfo.house} (${adInfo.sign || ''}) activates ` : 'activates ';
+        return `Under ${mdLord} Mahadasha (${mdTheme}), ${hTxt}${adTheme}. Focus on structured planning and balanced execution during this sub-period.`;
+      };
+
+      const dashaList100 = rawAstro.dasha?.list || [];
+      const dashaTable = [];
+      for (const md of dashaList100) {
+        const mdLord = md.lord || md.planet || '';
+        const ads = Array.isArray(md.antardashas) && md.antardashas.length ? md.antardashas : [{ lord: '', start_date: md.start_date, end_date: md.end_date }];
+        for (const ad of ads) {
+          const sDt = parseDMY100(ad.start_date || ad.start);
+          const eDt = parseDMY100(ad.end_date || ad.end);
+          if (!sDt || !eDt) continue;
+          if (eDt >= nowDt100 && sDt <= tenYrs100) {
+            const adLord = ad.lord || ad.planet || mdLord;
+            dashaTable.push({
+              period: `${trP(mdLord)} / ${trP(adLord)}`,
+              ageRange: `${ageAt100(sDt)} – ${ageAt100(eDt)} ${isHi ? 'वर्ष' : 'yrs'}`,
+              startDate: ad.start_date || ad.start || '—',
+              endDate: ad.end_date || ad.end || '—',
+              analysis: buildDashaAnalysis(mdLord, adLord)
+            });
+          }
+        }
+      }
+
+      // Personalized Questions (30 Practical Everyday User Questions answered specifically from the user's chart)
+      const PRACTICAL_QUESTIONS_HI = [
+        'मेरी शादी कब होगी?',
+        'मेरी लव मैरिज होगी या अरेंज मैरिज?',
+        'मेरा जीवनसाथी कैसा होगा और वैवाहिक जीवन कैसा रहेगा?',
+        'क्या मेरी कुंडली में तलाक (Divorce) या वैवाहिक अलगाव का योग है?',
+        'मेरी शिक्षा (Study) और उच्च शिक्षा (Higher Education) कैसी रहेगी?',
+        'मेरी कुंडली के अनुसार मुझे किस विषय या क्षेत्र (Field of Study — Engineering, Medical, Finance, Law, IT, Management, Arts) की पढ़ाई करनी चाहिए?',
+        'क्या मेरी कुंडली में विदेश में पढ़ाई (Foreign Study / Higher Education Abroad) का योग है?',
+        'क्या मुझे सरकारी परीक्षा (Government Exam / Competitive Exam) में सफलता मिलेगी और कब?',
+        'मेरे करियर के लिए सबसे अच्छा समय (Best Period) कौन सा है?',
+        'मेरे लिए नौकरी (Job) बेहतर है या व्यापार (Business)?',
+        'यदि मैं व्यापार (Business) करूँ तो मेरी कुंडली के अनुसार कौन सा व्यवसाय/इंडस्ट्री सबसे अधिक लाभदायक रहेगी?',
+        'क्या मेरी कुंडली में सरकारी नौकरी (Government Job) का योग है?',
+        'मुझे किस क्षेत्र (Field / Industry) में सबसे अधिक सफलता मिलेगी?',
+        'क्या मुझे विदेश में नौकरी (Foreign Job / MNC Onsite) या विदेशी मुद्रा में आय का योग है?',
+        'क्या मेरी कुंडली में विदेश यात्रा या विदेश में बसने (Foreign Settlement) का योग है?',
+        'मेरी कुंडली में कौन-कौन से प्रमुख शुभ योग (जैसे नीचभंग राजयोग, गजकेसरी योग, बुधादित्य योग, पंचमहापुरुष योग, विपरीत राजयोग आदि) बन रहे हैं?',
+        'मेरी आर्थिक स्थिति कब मजबूत होगी और धन योग कब सक्रिय होगा?',
+        'क्या मेरी कुंडली में अपना घर, ज़मीन या वाहन खरीदने का योग है?',
+        'क्या मेरी कुंडली में कोर्ट केस, मुकदमे (Court Case / Litigation) या शत्रु बाधा का योग है?',
+        'क्या मेरी कुंडली में बंधन योग या जेल योग (Jail / Confinement Yoga) है और इससे बचाव कैसे करें?',
+        'माता-पिता से संबंध कैसे रहेंगे? क्या माता या पिता से दूरी/अलगाव (Separation) का योग है?',
+        'क्या मेरी कुंडली में कर्ज (Debt / Loan) या व्यापार में धोखे का योग है?',
+        'मेरा स्वास्थ्य कैसा रहेगा और किन बातों का विशेष ध्यान रखना चाहिए?',
+        'क्या मेरी कुंडली में दुर्घटना (Accident) या अचानक संकट का योग है?',
+        'संतान सुख और पारिवारिक जीवन कैसा रहेगा?',
+        'मेरा सबसे शुभ और भाग्योदय का समय (Golden Period) कब शुरू होगा?',
+        'क्या मेरी कुंडली में कोई दोष (मांगलिक, कालसर्प, पितृ दोष) है और उसका प्रभाव क्या है?',
+        'मेरा समाज में मान-सम्मान, प्रतिष्ठा और राजनीतिक/प्रशासनिक प्रभाव कैसा रहेगा?',
+        'मेरे जीवन में आध्यात्मिक उन्नति और तीर्थ/धार्मिक यात्राओं का योग कैसा है?',
+        'मेरे लिए सबसे शुभ रत्न (Gemstone), रंग, अंक और सरल उपाय क्या हैं?'
+      ];
+      const PRACTICAL_QUESTIONS_EN = [
+        'When will I get married?',
+        'Will I have a love marriage or an arranged marriage?',
+        'What will my life partner and married life be like?',
+        'Is there any yoga of divorce or marital separation in my chart?',
+        'How will my studies and higher education progress?',
+        'Which field or stream of study (Engineering, Medical, Finance, Law, IT, Management, Arts) is best suited for me?',
+        'Do I have yoga for Foreign Study / Higher Education Abroad?',
+        'Will I succeed in Government / Competitive Exams, and when is the best window?',
+        'Which is the best period for my career growth?',
+        'Is a job or business better suited for me?',
+        'If I do business, which specific business niche or industry will be most profitable for me?',
+        'Do I have Government Job yoga in my chart?',
+        'Which career field or industry will bring me the most success?',
+        'Do I have yoga for a Foreign Job, MNC onsite, or foreign currency earnings?',
+        'Do I have foreign travel or permanent Foreign Settlement yoga in my chart?',
+        'Which major auspicious Yogas (such as Neech Bhang Raj Yoga, Gaja Kesari, Budhaditya, Pancha Mahapurusha, Vipreet Raj Yoga) are present in my chart?',
+        'When will my financial condition strengthen and Dhan Yoga activate?',
+        'Do I have yoga for buying my own house, land, or vehicle?',
+        'Is there any yoga of court cases, legal disputes, or litigation in my chart?',
+        'Is there any Bandhan Yoga / Jail Yoga (confinement) in my chart, and how to stay protected?',
+        'How will my relationship with my mother and father be? Is there any yoga of separation from parents?',
+        'Is there any risk of heavy debt, loan burden, or partnership betrayal?',
+        'How will my health be, and what precautions should I take?',
+        'Are there any indications of accidents or sudden health/life obstacles?',
+        'How will children and family happiness be?',
+        'When will my most auspicious / golden period begin?',
+        'Are there any doshas (Manglik, Kaal Sarp, Pitra Dosha) in my chart and what is their impact?',
+        'How will my social reputation, status, and authority grow in life?',
+        'What are the spiritual growth and pilgrimage indications in my chart?',
+        'What are my luckiest gemstone, colors, numbers, and simple remedies?'
+      ];
+
+      const selectedQuestions = isHi ? PRACTICAL_QUESTIONS_HI : PRACTICAL_QUESTIONS_EN;
+      let oracleInsights = selectedQuestions.map((q) => ({
+        question: q,
+        answer: isHi
+          ? `${trS(ascSign)} लग्न, ${trS(mSign)} चंद्र राशि (${nak} नक्षत्र) और वर्तमान ${trP(rawAstro.dasha?.current?.mahadasha?.planet || 'Jupiter')} महादशा के आधार पर यह विषय आपकी कुंडली में अनुकूल ग्रह स्थिति से प्रभावित है।`
+          : `Based on your ${ascSign} Lagna, ${mSign} Moon (${nak} Nakshatra), and active ${rawAstro.dasha?.current?.mahadasha?.planet || 'Jupiter'} Mahadasha, this area is guided by your natal house lords and current Dasha timing.`
+      }));
+
+      if (process.env.GEMINI_API_KEY) {
+        try {
+          const { GoogleGenerativeAI } = require('@google/generative-ai');
+          const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+          const chartContextForQA = JSON.stringify({
+            name: payload.name,
+            dob: payload.date,
+            lagna: ascSign,
+            moon_sign: mSign,
+            nakshatra: nak,
+            planets: pPosArr100.map((p) => ({ planet: p.planet, sign: p.sign, house: p.house, nakshatra: p.nakshatra, retrograde: p.retrograde })),
+            active_dasha: rawAstro.dasha?.current || {},
+            next_10_yr_dashas: dashaTable.slice(0, 8).map((d) => ({ period: d.period, start: d.startDate, end: d.endDate })),
+            doshas: rawAstro.dosha || result.ai_synthesis_context?.doshas || {}
+          });
+          const qaPrompt = `You are a master Vedic Astrologer (Parashari Jyotish). Answer all 30 practical questions specifically for this user's exact birth chart below.
+Chart Data: ${chartContextForQA}
+
+Language: ${isHi ? 'Write ALL answers strictly in pure, natural Hindi (Devanagari script — हिंदी).' : 'Write ALL answers in clear, warm, practical English.'}
+Each answer should be 2–4 sentences, directly referencing the user's Lagna, relevant houses/lords (4th/5th/9th for study & stream, 9th/12th for foreign study/job/settlement, 6th/10th for govt exam, 7th/10th/11th for job vs business, debilitation cancellation for Neech Bhang Raj Yoga & other yogas, 6th/8th/12th for court case & Bandhan/jail yoga, 7th/6th/12th for divorce, 4th/9th for mother/father), and exact Dasha timing years. For sensitive topics (divorce, jail yoga, court case, parent separation, accidents), be honest, calm, balanced, and non-alarmist—clearly state if the yoga is NOT strongly present or how to mitigate it.
+
+Return ONLY a valid JSON array of 30 objects [{"question":"...","answer":"..."}] matching the exact 30 questions below, with NO markdown fences or extra text:
+${JSON.stringify(selectedQuestions)}`;
+
+          for (const mName of ['gemini-3.1-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-flash-lite']) {
+            try {
+              const m = genAI.getGenerativeModel({ model: mName });
+              const r = await m.generateContent(qaPrompt);
+              const txt = (r?.response?.text?.() || '').replace(/```json|```/gi, '').trim();
+              const parsed = JSON.parse(txt);
+              if (Array.isArray(parsed) && parsed.length > 0) {
+                oracleInsights = parsed.map((item, idx) => ({
+                  question: selectedQuestions[idx] || item.question || '',
+                  answer: item.answer || oracleInsights[idx]?.answer || ''
+                }));
+                break;
+              }
+            } catch { /* try next fallback model */ }
+          }
+        } catch (e) {
+          console.warn('⚠️ [100PageKundali] Practical 15 Q&A generation failed, using fallback:', e.message);
+        }
+      }
+
+      // 1) Planetary Degrees & Dignities Table (Pages 1-10)
+      const fmtDeg100 = (val) => {
+        const n = Number(val);
+        if (Number.isNaN(n)) return '—';
+        const dIn = ((n % 30) + 30) % 30;
+        const d = Math.floor(dIn);
+        const m = Math.round((dIn - d) * 60);
+        return `${d}°${String(m === 60 ? 0 : m).padStart(2, '0')}′`;
+      };
+      const planetaryTable = pPosArr100.map((p) => ({
+        planet: trP(p.planet),
+        sign: trS(p.sign || '—'),
+        degree: fmtDeg100(p.degree),
+        nakshatra: `${p.nakshatra || '—'}${p.nakshatra_pada ? ` (${p.nakshatra_pada})` : ''}`,
+        house: p.house || '—',
+        status: p.retrograde ? (isHi ? 'वक्री (R)' : 'Retrograde (R)') : (isHi ? 'मार्गी' : 'Direct')
+      }));
+
+      // 2) All 16 Shodashvarga Divisional Charts (D1–D60) in North Indian Style (Pages 11-30)
+      const VARGA_DEFS = [
+        ['d1', 'D1 — Lagna (Rashi)', 'D1 — लग्न कुंडली'],
+        ['d2', 'D2 — Hora (Wealth)', 'D2 — होरा कुंडली'],
+        ['d3', 'D3 — Drekkana (Siblings)', 'D3 — द्रेष्काण कुंडली'],
+        ['d4', 'D4 — Chaturthamsha (Property)', 'D4 — चतुर्थांश कुंडली'],
+        ['d7', 'D7 — Saptamsha (Progeny)', 'D7 — सप्तमांश कुंडली'],
+        ['d9', 'D9 — Navamsha (Marriage/Dharma)', 'D9 — नवांश कुंडली'],
+        ['d10', 'D10 — Dashamsha (Career)', 'D10 — दशमांश कुंडली'],
+        ['d12', 'D12 — Dwadashamsha (Parents)', 'D12 — द्वादशांश कुंडली'],
+        ['d16', 'D16 — Shodashamsha (Vehicles)', 'D16 — षोडशांश कुंडली'],
+        ['d20', 'D20 — Vimshamsha (Spirituality)', 'D20 — विंशांश कुंडली'],
+        ['d24', 'D24 — Chaturvimshamsha (Education)', 'D24 — चतुर्विंशांश कुंडली'],
+        ['d27', 'D27 — Saptavimshamsha (Strength)', 'D27 — सप्तविंशांश कुंडली'],
+        ['d30', 'D30 — Trimshamsha (Misfortunes)', 'D30 — त्रिशांश कुंडली'],
+        ['d40', 'D40 — Khavedamsha (Auspicious)', 'D40 — खवेदांश कुंडली'],
+        ['d45', 'D45 — Akshavedamsha (Character)', 'D45 — अक्षवेदांश कुंडली'],
+        ['d60', 'D60 — Shashtiamsha (Past Karma)', 'D60 — षष्ट्यांश कुंडली']
+      ];
+      const vargasRaw = rawAstro.vargas || {};
+      const divisionalCharts = VARGA_DEFS.map(([key, titleEn, titleHi]) => {
+        const vObj = vargasRaw[key] || vargasRaw[key.toUpperCase()];
+        if (!vObj || !vObj.houses) return null;
+        const houses = Array.from({ length: 12 }, (_, idx) => {
+          const hObj = vObj.houses[String(idx + 1)] || vObj.houses[idx + 1] || {};
+          const signNum = typeof hObj.sign_index === 'number' ? hObj.sign_index + 1 : (idx + 1);
+          const rawPlanets = Array.isArray(hObj.planets)
+            ? hObj.planets
+            : String(hObj.planets || '').split(/[\s,]+/).filter(Boolean);
+          return {
+            house: idx + 1,
+            signNum,
+            planets: rawPlanets.map(p => (isHi ? (ABBR_HI[p] || p) : (ABBR_EN[p] || p)))
+          };
+        });
+        return { key, title: isHi ? titleHi : titleEn, houses };
+      }).filter(Boolean);
+
+      // Sarvashtakavarga (SAV) Sign-wise Bindus
+      const savRaw = rawAstro.ashtakavarga?.sav || rawAstro.ashtakavarga?.sarvashtakavarga || result.ai_synthesis_context?.sarvashtakavarga_totals || null;
+      const SIGNS_LIST = ['Aries', 'Taurus', 'Gemini', 'Cancer', 'Leo', 'Virgo', 'Libra', 'Scorpio', 'Sagittarius', 'Capricorn', 'Aquarius', 'Pisces'];
+      const savTotals = Array.isArray(savRaw)
+        ? savRaw.slice(0, 12).map((val, i) => ({ sign: trS(SIGNS_LIST[i]), bindus: Number(val) || 0 }))
+        : (savRaw && typeof savRaw === 'object'
+          ? Object.entries(savRaw).slice(0, 12).map(([k, v]) => ({ sign: trS(k), bindus: Number(v) || 0 }))
+          : []);
+
+      // 3) Full 120-Year Vimshottari Dasha Hierarchy (Pages 31-45)
+      const full120YearDasha = (rawAstro.dasha?.list || []).map((md) => ({
+        lord: trP(md.lord || md.planet || ''),
+        startDate: md.start_date || '—',
+        endDate: md.end_date || '—',
+        duration: md.duration_years ? `${Number(md.duration_years).toFixed(1)} ${isHi ? 'वर्ष' : 'yrs'}` : '—',
+        antardashas: (md.antardashas || []).map((ad) => `${trP(ad.lord || '')} (${ad.start_date || ''} – ${ad.end_date || ''})`)
+      }));
+
+      // 4) Classical Planetary & House Analysis (Pages 46-65)
+      const classicalAnalysis = pPosArr100.map((p) => {
+        const theme = isHi ? (PLANET_THEMES_HI[p.planet] || 'जीवन विकास') : (PLANET_THEMES_EN[p.planet] || 'life growth');
+        return {
+          heading: isHi
+            ? `${trP(p.planet)} — भाव ${p.house || '—'} (${trS(p.sign || '')}, ${p.nakshatra || ''})`
+            : `${p.planet} in House ${p.house || '—'} (${p.sign || ''}, ${p.nakshatra || ''})`,
+          summary: isHi
+            ? `${trP(p.planet)} आपकी कुंडली के भाव ${p.house || '—'} में ${trS(p.sign || '')} राशि (${fmtDeg100(p.degree)}) एवं ${p.nakshatra || ''} नक्षत्र में स्थित है। यह मुख्य रूप से ${theme} को प्रभावित करता है।`
+            : `${p.planet} is placed in House ${p.house || '—'} in ${p.sign || ''} (${fmtDeg100(p.degree)}) within ${p.nakshatra || ''} Nakshatra. In classical Parashari Jyotish, this placement shapes ${theme}.`
+        };
+      });
+
+      // 5) Dosha Analysis (Manglik, Kaal Sarp, Pitra Dosha) with Remedies
+      const doshaRaw = rawAstro.dosha || {};
+      const getP = (name) => pPosArr100.find((p) => p.planet === name) || {};
+      const marsP = getP('Mars');
+      const rahuP = getP('Rahu');
+      const ketuP = getP('Ketu');
+      const sunP = getP('Sun');
+      const moonP = getP('Moon');
+
+      const manglikPresent = typeof doshaRaw?.manglik?.present === 'boolean'
+        ? doshaRaw.manglik.present
+        : [1, 2, 4, 7, 8, 12].includes(Number(marsP.house));
+
+      const checkKaalSarp = () => {
+        if (typeof doshaRaw?.kalsarp?.present === 'boolean') return doshaRaw.kalsarp.present;
+        if (typeof doshaRaw?.kaal_sarp?.present === 'boolean') return doshaRaw.kaal_sarp.present;
+        const rDeg = Number(rahuP.degree);
+        const kDeg = Number(ketuP.degree);
+        if (Number.isNaN(rDeg) || Number.isNaN(kDeg)) return false;
+        const others = ['Sun', 'Moon', 'Mars', 'Mercury', 'Jupiter', 'Venus', 'Saturn']
+          .map((n) => Number(getP(n).degree))
+          .filter((d) => !Number.isNaN(d));
+        if (others.length < 7) return false;
+        const inArc = (deg, start, end) => (start < end ? deg >= start && deg <= end : deg >= start || deg <= end);
+        return others.every((d) => inArc(d, rDeg, kDeg)) || others.every((d) => inArc(d, kDeg, rDeg));
+      };
+      const kaalSarpPresent = checkKaalSarp();
+
+      const pitraPresent = typeof doshaRaw?.pitra?.present === 'boolean'
+        ? doshaRaw.pitra.present
+        : (sunP.house === rahuP.house || sunP.house === ketuP.house || moonP.house === rahuP.house || moonP.house === ketuP.house || rahuP.house === 9 || ketuP.house === 9);
+
+      const doshaAnalysis = [
+        {
+          name: isHi ? 'मांगलिक दोष (Manglik Dosha)' : 'Manglik Dosha (Kuja Dosha)',
+          present: manglikPresent,
+          statusText: manglikPresent ? (isHi ? 'उपस्थित (Present)' : 'Present') : (isHi ? 'नहीं है (Not Present)' : 'Not Present'),
+          analysis: manglikPresent
+            ? (isHi
+              ? `आपकी कुंडली में मंगल भाव ${marsP.house || '—'} (${trS(marsP.sign || '')}) में स्थित होने के कारण मांगलिक दोष बन रहा है। इससे विवाह में विलंब या दांपत्य जीवन में ऊर्जा/आवेग की अधिकता हो सकती है।`
+              : `Mars is placed in House ${marsP.house || '—'} (${marsP.sign || ''}), forming Manglik Dosha. This can bring strong passion, intensity, or delays in marriage if not balanced with chart matching.`)
+            : (isHi
+              ? `मंगल भाव ${marsP.house || '—'} (${trS(marsP.sign || '')}) में स्थित है, अतः आपकी कुंडली में मांगलिक दोष नहीं है।`
+              : `Mars is placed in House ${marsP.house || '—'} (${marsP.sign || ''}), so Manglik Dosha is NOT present in your chart.`),
+          remedies: manglikPresent
+            ? (isHi
+              ? 'मंगलवार को हनुमान चालीसा पाठ, लाल मसूर/गुड़ का दान, और विवाह से पूर्व कुंडली मिलान अवश्य करें।'
+              : 'Recite Hanuman Chalisa on Tuesdays, donate red lentils/jaggery, and perform proper Ashtakoota + Manglik matching before marriage.')
+            : (isHi ? 'किसी विशेष उपाय की आवश्यकता नहीं है।' : 'No specific remedy required.')
+        },
+        {
+          name: isHi ? 'कालसर्प दोष (Kaal Sarp Dosha)' : 'Kaal Sarp Dosha',
+          present: kaalSarpPresent,
+          statusText: kaalSarpPresent ? (isHi ? 'उपस्थित (Present)' : 'Present') : (isHi ? 'नहीं है (Not Present)' : 'Not Present'),
+          analysis: kaalSarpPresent
+            ? (isHi
+              ? `सभी ग्रह राहु (भाव ${rahuP.house || '—'}) और केतु (भाव ${ketuP.house || '—'}) के अक्ष के बीच स्थित हैं, जिससे कालसर्प योग बनता है। यह जीवन में अचानक उतार-चढ़ाव के बाद बड़ी सफलता देता है।`
+              : `All seven planets lie between the Rahu (House ${rahuP.house || '—'}) and Ketu (House ${ketuP.house || '—'}) axis, forming Kaal Sarp Dosha. It creates intense karmic cycles followed by major breakthroughs.`)
+            : (isHi
+              ? `सभी ग्रह राहु-केतु अक्ष के एक ओर सीमित नहीं हैं, अतः आपकी कुंडली में कालसर्प दोष नहीं है।`
+              : `Planets are not hemmed strictly within the Rahu–Ketu axis, so Kaal Sarp Dosha is NOT present in your chart.`),
+          remedies: kaalSarpPresent
+            ? (isHi
+              ? 'महामृत्युंजय मंत्र जाप, सोमवार को शिवलिंग पर जलाभिषेक, तथा नाग पंचमी पर रुद्राभिषेक/शांति पूजा करें।'
+              : 'Chant Maha Mrityunjaya Mantra, offer water to Shivling on Mondays, and perform Rudrabhishek / Kaal Sarp Shanti on Nag Panchami.')
+            : (isHi ? 'किसी विशेष उपाय की आवश्यकता नहीं है।' : 'No specific remedy required.')
+        },
+        {
+          name: isHi ? 'पितृ दोष (Pitra Dosha)' : 'Pitra Dosha',
+          present: pitraPresent,
+          statusText: pitraPresent ? (isHi ? 'उपस्थित (Present)' : 'Present') : (isHi ? 'नहीं है (Not Present)' : 'Not Present'),
+          analysis: pitraPresent
+            ? (isHi
+              ? `सूर्य/चंद्र या नवम भाव पर राहु-केतु के प्रभाव से पितृ दोष के संकेत मिलते हैं। यह कार्य में अनावश्यक विलंब या पारिवारिक तनाव दे सकता है।`
+              : `Affliction to the Sun, Moon, or 9th house by Rahu/Ketu indicates Pitra Dosha, which can cause occasional delays in fortune or ancestral responsibilities.`)
+            : (isHi
+              ? `सूर्य, चंद्र एवं नवम भाव राहु-केतु के दोषपूर्ण युति से मुक्त हैं, अतः आपकी कुंडली में पितृ दोष नहीं है।`
+              : `Your Sun, Moon, and 9th house are free from Rahu–Ketu nodal affliction, so Pitra Dosha is NOT present in your chart.`),
+          remedies: pitraPresent
+            ? (isHi
+              ? 'अमावस्या पर पितरों के निमित्त तर्पण व अन्नदान करें, पीपल के वृक्ष को जल अर्पित करें और प्रतिदिन सूर्य को अर्घ्य दें।'
+              : 'Offer water to the rising Sun daily, perform Pitra Tarpan and food charity on Amavasya, and water a Peepal tree on Saturdays.')
+            : (isHi ? 'किसी विशेष उपाय की आवश्यकता नहीं है।' : 'No specific remedy required.')
+        }
+      ];
+
+      // 6) Shani Sade Sati — Phase-wise Analysis (Start Date, End Date, Age)
+      // Reference: Saturn entered Pisces (index 11) on 29 Mar 2025, moves ~2.458 yrs per sign (29.5 yrs per cycle)
+      const moonSignIdx = Math.max(0, SIGNS_LIST.findIndex((s) => s.toLowerCase() === String(mSign).toLowerCase()));
+      const refPiscesStart = new Date(2025, 2, 29).getTime();
+      const msPerSign = 2.458 * 365.2425 * 24 * 3600 * 1000;
+      const cycleMs = 12 * msPerSign;
+      const risingSignIdx = (moonSignIdx + 11) % 12;
+      const signsFromPisces = (risingSignIdx - 11 + 12) % 12;
+      let cycleStartMs = refPiscesStart + signsFromPisces * msPerSign;
+      // Align to the Sade Sati cycle nearest to or overlapping the current date (after birth)
+      while (cycleStartMs + 3 * msPerSign < nowDt100.getTime() - 2 * 365.2425 * 24 * 3600 * 1000) cycleStartMs += cycleMs;
+      while (cycleStartMs - cycleMs > dobDt.getTime() && cycleStartMs > nowDt100.getTime() + 15 * 365.2425 * 24 * 3600 * 1000) cycleStartMs -= cycleMs;
+
+      const fmtDateDMY = (ms) => {
+        const d = new Date(ms);
+        return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+      };
+      const phaseDefs = [
+        {
+          phase: isHi ? 'प्रथम चरण — उदय (12वां भाव)' : 'Phase 1 — Rising (12th from Moon)',
+          sign: trS(SIGNS_LIST[risingSignIdx]),
+          startMs: cycleStartMs,
+          endMs: cycleStartMs + msPerSign,
+          analysis: isHi
+            ? 'खर्चों में वृद्धि, स्थान परिवर्तन या नई जिम्मेदारियों की शुरुआत। धैर्य और बजट अनुशासन से शुभ परिणाम मिलते हैं।'
+            : 'Increased expenses, travel/relocation, and new karmic responsibilities. Budget discipline and patience ensure smooth progress.'
+        },
+        {
+          phase: isHi ? 'द्वितीय चरण — शिखर (जन्म राशि पर)' : 'Phase 2 — Peak (Over Natal Moon)',
+          sign: trS(SIGNS_LIST[moonSignIdx]),
+          startMs: cycleStartMs + msPerSign,
+          endMs: cycleStartMs + 2 * msPerSign,
+          analysis: isHi
+            ? 'मानसिक दबाव, कठोर परिश्रम और करियर की परीक्षा का मुख्य चरण। यही चरण स्थायी सफलता की नींव रखता है।'
+            : 'Peak restructuring phase testing mental resilience, career discipline, and relationships. Hard work here builds lasting foundations.'
+        },
+        {
+          phase: isHi ? 'तृतीय चरण — अस्त (द्वितीय भाव)' : 'Phase 3 — Setting (2nd from Moon)',
+          sign: trS(SIGNS_LIST[(moonSignIdx + 1) % 12]),
+          startMs: cycleStartMs + 2 * msPerSign,
+          endMs: cycleStartMs + 3 * msPerSign,
+          analysis: isHi
+            ? 'राहत, आर्थिक स्थिरता और पिछले वर्षों के परिश्रम का शुभ फल मिलने का समय। पारिवारिक व वित्तीय संतुलन मजबूत होता है।'
+            : 'Relief, financial stabilization, and rewards for prior perseverance. Family and accumulated savings steadily strengthen.'
+        }
+      ];
+
+      const sadeSatiAnalysis = {
+        moonSign: trS(mSign),
+        isCurrentlyActive: nowDt100.getTime() >= cycleStartMs && nowDt100.getTime() <= cycleStartMs + 3 * msPerSign,
+        phases: phaseDefs.map((ph) => {
+          const isNow = nowDt100.getTime() >= ph.startMs && nowDt100.getTime() <= ph.endMs;
+          const isPast = nowDt100.getTime() > ph.endMs;
+          return {
+            phase: ph.phase,
+            transitSign: ph.sign,
+            startDate: fmtDateDMY(ph.startMs),
+            endDate: fmtDateDMY(ph.endMs),
+            ageRange: `${ageAt100(new Date(ph.startMs))} – ${ageAt100(new Date(ph.endMs))} ${isHi ? 'वर्ष' : 'yrs'}`,
+            status: isNow ? (isHi ? 'सक्रिय (Active)' : 'Active Now') : (isPast ? (isHi ? 'पूर्ण (Completed)' : 'Completed') : (isHi ? 'आगामी (Upcoming)' : 'Upcoming')),
+            analysis: ph.analysis
+          };
+        }),
+        remedies: isHi
+          ? 'शनिवार को पीपल के नीचे सरसों के तेल का दीपक जलाएं, हनुमान चालीसा व दशरथ कृत शनि स्तोत्र का पाठ करें और जरूरतमंदों की सेवा करें।'
+          : 'Light a sesame/mustard oil lamp under a Peepal tree on Saturdays, recite Hanuman Chalisa or Shani Stotra, and practice honest, disciplined service.'
+      };
+
       return res.json({
         success: true,
+        language: payload.language,
+        birthParticulars,
+        chartD1,
+        planetaryTable,
+        divisionalCharts,
+        savTotals,
+        dashaTable,
+        full120YearDasha,
+        classicalAnalysis,
+        doshaAnalysis,
+        sadeSatiAnalysis,
+        oracleInsights,
         message: '100-Page Hybrid Kundali Data successfully synthesized.',
         pageAllocation: {
           pages_1_to_10: 'Core Birth Chart (Lagna/D1), Moon, Navamsha (D9), Planetary degrees & Dignities (Swiss Ephemeris)',
@@ -3557,11 +4120,20 @@ exports.getDailyHoroscope = async (req, res) => {
         },
         aiSections: result.aiSections,
         raw_astronomical_summary: {
-          ascendant: result.ai_synthesis_context.native.ascendant_sign,
-          moon_sign: result.ai_synthesis_context.native.moon_sign,
-          sun_sign: result.ai_synthesis_context.native.sun_sign,
-          nakshatra: result.ai_synthesis_context.native.nakshatra,
-          active_dasha: result.ai_synthesis_context.current_dasha
+          ascendant: result.ai_synthesis_context?.native?.ascendant_sign || result.raw_astronomical_data?.basic_details?.ascendant || 'Aries',
+          moon_sign: result.ai_synthesis_context?.native?.moon_sign || result.raw_astronomical_data?.basic_details?.sign || 'Taurus',
+          sun_sign: result.ai_synthesis_context?.native?.sun_sign || (Array.isArray(result.raw_astronomical_data?.planet_positions) ? result.raw_astronomical_data.planet_positions.find(p => p.planet === 'Sun')?.sign : null) || 'Aries',
+          nakshatra: result.ai_synthesis_context?.native?.nakshatra || result.raw_astronomical_data?.basic_details?.nakshatra || 'Ashwini',
+          active_dasha: {
+            active_mahadasha:
+              result.ai_synthesis_context?.current_dasha?.active_mahadasha ||
+              result.raw_astronomical_data?.dasha?.current?.mahadasha?.planet ||
+              'N/A',
+            active_antardasha:
+              result.ai_synthesis_context?.current_dasha?.active_antardasha ||
+              result.raw_astronomical_data?.dasha?.current?.antardasha?.planet ||
+              'N/A'
+          }
         }
       });
     } catch (error) {
@@ -3578,7 +4150,7 @@ exports.getDailyHoroscope = async (req, res) => {
   exports.generate40PagePDF = async (req, res) => {
     try {
       const { generate40PageData } = require('../services/hybridKundaliService');
-      const { name, dateOfBirth, timeOfBirth, placeOfBirth, gender, coordinates, timezone } = req.body;
+      const { name, dateOfBirth, timeOfBirth, placeOfBirth, gender, coordinates, timezone, language } = req.body;
 
       const payload = {
         name: name || 'Native',
@@ -3588,14 +4160,132 @@ exports.getDailyHoroscope = async (req, res) => {
         gender: gender || 'male',
         coordinates: coordinates,
         timezone: timezone || 'Asia/Kolkata',
-        tz_offset: 5.5
+        tz_offset: 5.5,
+        language: language || 'en'
       };
 
       console.log(`\n🚀 [40PageKundali] Starting Hybrid 40-Page Generation for: ${payload.name}`);
       const result = await generate40PageData(payload);
 
+      // Build Birth Details + Avakahada Chakra + Ghatak Chakra from Swiss Ephemeris data
+      const isHi = String(payload.language || 'en').toLowerCase().startsWith('hi');
+      const rawAstro = result.raw_astronomical_data || {};
+      const basicDet = rawAstro.basic_details || {};
+      const panch = rawAstro.panchang || {};
+      const kdArr = Array.isArray(rawAstro.kundli_details) ? rawAstro.kundli_details : [];
+      const kdMap = {};
+      for (const item of kdArr) {
+        if (item && item.label) kdMap[String(item.label).toLowerCase()] = item.value;
+      }
+      const HI_SIGNS = { Aries: 'मेष', Taurus: 'वृषभ', Gemini: 'मिथुन', Cancer: 'कर्क', Leo: 'सिंह', Virgo: 'कन्या', Libra: 'तुला', Scorpio: 'वृश्चिक', Sagittarius: 'धनु', Capricorn: 'मकर', Aquarius: 'कुंभ', Pisces: 'मीन' };
+      const HI_PLANETS = { Sun: 'सूर्य', Moon: 'चंद्र', Mars: 'मंगल', Mercury: 'बुध', Jupiter: 'गुरु', Venus: 'शुक्र', Saturn: 'शनि', Rahu: 'राहु', Ketu: 'केतु' };
+      const SIGN_LORDS = { Aries: 'Mars', Taurus: 'Venus', Gemini: 'Mercury', Cancer: 'Moon', Leo: 'Sun', Virgo: 'Mercury', Libra: 'Venus', Scorpio: 'Mars', Sagittarius: 'Jupiter', Capricorn: 'Saturn', Aquarius: 'Saturn', Pisces: 'Jupiter' };
+      const GHATAK_BY_MOON = {
+        Aries: { masa: 'Kartika', tithi: '1, 6, 11', day: 'Sunday', nakshatra: 'Magha', prahar: '1', lagna: 'Aries', yoga: 'Vishkumbha', karana: 'Bava' },
+        Taurus: { masa: 'Margashirsha', tithi: '5, 10, 15', day: 'Saturday', nakshatra: 'Hasta', prahar: '4', lagna: 'Virgo', yoga: 'Priti', karana: 'Balava' },
+        Gemini: { masa: 'Ashadha', tithi: '2, 7, 12', day: 'Monday', nakshatra: 'Swati', prahar: '2', lagna: 'Libra', yoga: 'Ayushman', karana: 'Kaulava' },
+        Cancer: { masa: 'Pausha', tithi: '2, 7, 12', day: 'Wednesday', nakshatra: 'Anuradha', prahar: '1', lagna: 'Scorpio', yoga: 'Saubhagya', karana: 'Taitila' },
+        Leo: { masa: 'Jyeshtha', tithi: '3, 8, 13', day: 'Saturday', nakshatra: 'Mula', prahar: '1', lagna: 'Sagittarius', yoga: 'Shobhana', karana: 'Gara' },
+        Virgo: { masa: 'Bhadrapada', tithi: '5, 10, 15', day: 'Saturday', nakshatra: 'Shravana', prahar: '1', lagna: 'Capricorn', yoga: 'Atiganda', karana: 'Vanija' },
+        Libra: { masa: 'Shravana', tithi: '4, 9, 14', day: 'Thursday', nakshatra: 'Shatabhisha', prahar: '4', lagna: 'Aquarius', yoga: 'Sukarma', karana: 'Vishti' },
+        Scorpio: { masa: 'Ashwin', tithi: '1, 6, 11', day: 'Friday', nakshatra: 'Revati', prahar: '1', lagna: 'Pisces', yoga: 'Dhriti', karana: 'Bava' },
+        Sagittarius: { masa: 'Shravana', tithi: '3, 8, 13', day: 'Friday', nakshatra: 'Ashwini', prahar: '3', lagna: 'Aries', yoga: 'Shoola', karana: 'Balava' },
+        Capricorn: { masa: 'Vaishakha', tithi: '4, 9, 14', day: 'Tuesday', nakshatra: 'Rohini', prahar: '4', lagna: 'Taurus', yoga: 'Ganda', karana: 'Kaulava' },
+        Aquarius: { masa: 'Margashirsha', tithi: '3, 8, 13', day: 'Thursday', nakshatra: 'Ardra', prahar: '4', lagna: 'Gemini', yoga: 'Vriddhi', karana: 'Taitila' },
+        Pisces: { masa: 'Pausha', tithi: '5, 10, 15', day: 'Friday', nakshatra: 'Ashlesha', prahar: '4', lagna: 'Cancer', yoga: 'Dhruva', karana: 'Gara' }
+      };
+      const trS = (s) => (isHi ? (HI_SIGNS[s] || s) : s);
+      const trP = (p) => (isHi ? (HI_PLANETS[p] || p) : p);
+      const ascSign = result.ai_synthesis_context?.native?.ascendant_sign || basicDet.ascendant || 'Aries';
+      const mSign = result.ai_synthesis_context?.native?.moon_sign || basicDet.sign || 'Taurus';
+      const nak = result.ai_synthesis_context?.native?.nakshatra || basicDet.nakshatra || 'Ashwini';
+      const dobDt = new Date(payload.date || '1990-01-01');
+      const dobYear = Number.isNaN(dobDt.getTime()) ? 1990 : dobDt.getFullYear();
+      const wd = isHi
+        ? ['रविवार', 'सोमवार', 'मंगलवार', 'बुधवार', 'गुरुवार', 'शुक्रवार', 'शनिवार'][dobDt.getDay() || 0]
+        : ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][dobDt.getDay() || 0];
+      const gh = GHATAK_BY_MOON[mSign] || GHATAK_BY_MOON.Aries;
+
+      const birthParticulars = {
+        topLeft: [
+          [isHi ? 'जन्म तिथि' : 'Date of Birth', `${payload.date || '—'} (${wd})`],
+          [isHi ? 'जन्म समय' : 'Time of Birth', payload.time || '—'],
+          [isHi ? 'जन्म स्थान' : 'Place of Birth', payload.placeOfBirth || '—'],
+          [isHi ? 'अक्षांश (Latitude)' : 'Latitude', basicDet.lat !== undefined ? `${Number(basicDet.lat).toFixed(4)}° N` : (payload.coordinates || '—')],
+          [isHi ? 'देशांतर (Longitude)' : 'Longitude', basicDet.lon !== undefined ? `${Number(basicDet.lon).toFixed(4)}° E` : '—'],
+          [isHi ? 'समय क्षेत्र' : 'Time Zone', payload.timezone || 'Asia/Kolkata (+05:30)']
+        ],
+        topRight: [
+          [isHi ? 'अयनांश' : 'Ayanamsha', isHi ? 'लाहिड़ी (चित्रापक्ष)' : 'N.C. Lahiri (Chitrapaksha)'],
+          [isHi ? 'विक्रम संवत' : 'Vikram Samvat', String(dobYear + 57)],
+          [isHi ? 'शक संवत' : 'Saka Samvat', String(dobYear - 78)],
+          [isHi ? 'लग्न' : 'Ascendant (Lagna)', trS(ascSign)],
+          [isHi ? 'चंद्र राशि' : 'Moon Sign (Rashi)', trS(mSign)],
+          [isHi ? 'पंचांग आधार' : 'Ephemeris', 'Swiss Ephemeris (Nirayana)']
+        ],
+        avakahada: [
+          [isHi ? 'लग्न' : 'Lagna (Ascendant)', trS(ascSign)],
+          [isHi ? 'लग्नेश' : 'Lagna Lord', trP(SIGN_LORDS[ascSign] || '—')],
+          [isHi ? 'राशि (चंद्र)' : 'Rashi (Moon-sign)', trS(mSign)],
+          [isHi ? 'राशि स्वामी' : 'Rashi Lord', trP(kdMap['sign lord'] || SIGN_LORDS[mSign] || '—')],
+          [isHi ? 'नक्षत्र' : 'Nakshatra', kdMap['nakshatra'] || panch?.nakshatra?.nakshatra_name || nak],
+          [isHi ? 'नक्षत्र स्वामी' : 'Nakshatra Lord', trP(kdMap['nakshatra lord'] || '—')],
+          [isHi ? 'चरण (पाद)' : 'Nakshatra Charan', String(kdMap['charan'] || panch?.nakshatra?.pada || '1')],
+          [isHi ? 'पाया' : 'Paya', kdMap['paya'] || '—'],
+          [isHi ? 'तिथि' : 'Tithi', kdMap['tithi'] || panch?.tithi?.tithi_name || '—'],
+          [isHi ? 'योग' : 'Yoga', kdMap['yog'] || panch?.yoga?.yoga_name || '—'],
+          [isHi ? 'करण' : 'Karana', kdMap['karan'] || panch?.karana?.karana_name || '—'],
+          [isHi ? 'गण' : 'Gana', kdMap['gan'] || '—'],
+          [isHi ? 'वर्ण' : 'Varna', kdMap['varna'] || '—'],
+          [isHi ? 'योनि' : 'Yoni', kdMap['yoni'] || '—'],
+          [isHi ? 'वश्य' : 'Vashya', kdMap['vashya'] || '—'],
+          [isHi ? 'तत्व' : 'Tatwa', kdMap['tatva'] || '—'],
+          [isHi ? 'नाड़ी' : 'Nadi', kdMap['nadi'] || '—'],
+          [isHi ? 'युंजा' : 'Yunja', kdMap['yunja'] || '—'],
+          [isHi ? 'नामाक्षर (आद्याक्षर)' : 'Adyakshara (First Letter)', kdMap['name alphabet'] || '—']
+        ],
+        ghatak: [
+          [isHi ? 'घातक राशि' : 'Rashi', trS(mSign)],
+          [isHi ? 'घातक मास' : 'Masa', gh.masa],
+          [isHi ? 'घातक तिथि' : 'Tithi', gh.tithi],
+          [isHi ? 'घातक वार' : 'Day', gh.day],
+          [isHi ? 'घातक नक्षत्र' : 'Nakshatra', gh.nakshatra],
+          [isHi ? 'घातक प्रहर' : 'Prahar', gh.prahar],
+          [isHi ? 'घातक लग्न' : 'Lagna', trS(gh.lagna)],
+          [isHi ? 'घातक योग' : 'Yoga', gh.yoga],
+          [isHi ? 'घातक करण' : 'Karana', gh.karana]
+        ]
+      };
+
+      // Build North Indian D1 Lagna Kundali from Swiss Ephemeris vargas.d1
+      const ABBR_EN = { Sun: 'Su', Moon: 'Mo', Mars: 'Ma', Mercury: 'Me', Jupiter: 'Ju', Venus: 'Ve', Saturn: 'Sa', Rahu: 'Ra', Ketu: 'Ke' };
+      const ABBR_HI = { Sun: 'सू', Moon: 'चं', Mars: 'मं', Mercury: 'बु', Jupiter: 'गु', Venus: 'शु', Saturn: 'श', Rahu: 'रा', Ketu: 'के' };
+      const d1Varga = rawAstro.vargas?.d1 || rawAstro.vargas?.D1 || null;
+      let chartD1 = null;
+      if (d1Varga && d1Varga.houses) {
+        const houses = Array.from({ length: 12 }, (_, idx) => {
+          const hObj = d1Varga.houses[String(idx + 1)] || d1Varga.houses[idx + 1] || {};
+          const signNum = typeof hObj.sign_index === 'number' ? hObj.sign_index + 1 : (idx + 1);
+          const rawPlanets = Array.isArray(hObj.planets)
+            ? hObj.planets
+            : String(hObj.planets || '').split(/[\s,]+/).filter(Boolean);
+          return {
+            house: idx + 1,
+            signNum,
+            planets: rawPlanets.map(p => (isHi ? (ABBR_HI[p] || p) : (ABBR_EN[p] || p)))
+          };
+        });
+        chartD1 = {
+          title: isHi ? 'लग्न कुंडली (D1 — उत्तर भारतीय शैली)' : 'Lagna Kundali (D1 — North Indian Style)',
+          houses
+        };
+      }
+
       return res.json({
         success: true,
+        language: payload.language,
+        birthParticulars,
+        chartD1,
         message: '40-Page Hybrid Kundali Report successfully generated.',
         pageAllocation: {
           pages_1_to_3: 'Cover, Avakhada Chakra & Panchang Particulars (Swiss Ephemeris)',
@@ -3611,11 +4301,20 @@ exports.getDailyHoroscope = async (req, res) => {
         },
         aiSections: result.aiSections,
         raw_astronomical_summary: {
-          ascendant: result.ai_synthesis_context?.native?.ascendant_sign || 'Aries',
-          moon_sign: result.ai_synthesis_context?.native?.moon_sign || 'Taurus',
-          sun_sign: result.ai_synthesis_context?.native?.sun_sign || 'Aries',
-          nakshatra: result.ai_synthesis_context?.native?.nakshatra || 'Ashwini',
-          active_dasha: result.ai_synthesis_context?.current_dasha || {}
+          ascendant: result.ai_synthesis_context?.native?.ascendant_sign || result.raw_astronomical_data?.basic_details?.ascendant || 'Aries',
+          moon_sign: result.ai_synthesis_context?.native?.moon_sign || result.raw_astronomical_data?.basic_details?.sign || 'Taurus',
+          sun_sign: result.ai_synthesis_context?.native?.sun_sign || (Array.isArray(result.raw_astronomical_data?.planet_positions) ? result.raw_astronomical_data.planet_positions.find(p => p.planet === 'Sun')?.sign : null) || 'Aries',
+          nakshatra: result.ai_synthesis_context?.native?.nakshatra || result.raw_astronomical_data?.basic_details?.nakshatra || 'Ashwini',
+          active_dasha: {
+            active_mahadasha:
+              result.ai_synthesis_context?.current_dasha?.active_mahadasha ||
+              result.raw_astronomical_data?.dasha?.current?.mahadasha?.planet ||
+              'N/A',
+            active_antardasha:
+              result.ai_synthesis_context?.current_dasha?.active_antardasha ||
+              result.raw_astronomical_data?.dasha?.current?.antardasha?.planet ||
+              'N/A'
+          }
         }
       });
     } catch (error) {
@@ -3628,11 +4327,97 @@ exports.getDailyHoroscope = async (req, res) => {
     }
   };
 
+  // Generate Hybrid AI Matchmaking Synthesis (Swiss Ephemeris + Gemini Flash)
+  exports.generateMatchmakingAI = async (req, res) => {
+    try {
+      const { brideFullData, groomFullData, report, language = 'en', questions = [] } = req.body || {};
+      const isHi = String(language || 'en').toLowerCase().startsWith('hi');
+      const apiKey = process.env.GEMINI_API_KEY;
+      if (!apiKey) {
+        return res.json({ success: false, error: 'GEMINI_API_KEY not configured' });
+      }
+
+      const { GoogleGenerativeAI } = require('@google/generative-ai');
+      const genAI = new GoogleGenerativeAI(apiKey);
+
+      const contextJson = JSON.stringify({
+        bride: {
+          name: brideFullData?.name || 'Bride',
+          dob: brideFullData?.dateOfBirth || brideFullData?.dob || '',
+          place: brideFullData?.placeOfBirth || brideFullData?.place || '',
+          lagna: report?.bride_chart?.ascendant || report?.bride?.ascendant || '',
+          moon_sign: report?.bride_chart?.moon_sign || report?.bride?.moon_sign || '',
+          nakshatra: report?.bride_chart?.nakshatra || report?.bride?.nakshatra || ''
+        },
+        groom: {
+          name: groomFullData?.name || 'Groom',
+          dob: groomFullData?.dateOfBirth || groomFullData?.dob || '',
+          place: groomFullData?.placeOfBirth || groomFullData?.place || '',
+          lagna: report?.groom_chart?.ascendant || report?.groom?.ascendant || '',
+          moon_sign: report?.groom_chart?.moon_sign || report?.groom?.moon_sign || '',
+          nakshatra: report?.groom_chart?.nakshatra || report?.groom?.nakshatra || ''
+        },
+        guna_milan_score: report?.guna_milan?.total_score || 0,
+        success_probability: Math.round(report?.success_probability || 0),
+        manglik: report?.manglik || {},
+        kootas: report?.guna_milan?.kootas || report?.guna_milan?.details || {}
+      });
+
+      const langInstruction = isHi
+        ? 'Write ALL text in VERY SIMPLE, EASY-TO-READ everyday Hindi (सरल, बोलचाल की आसान हिंदी — Devanagari script) that any ordinary person or family member can understand effortlessly. Avoid heavy Sanskritized words (like पारस्परिक समीकरण, आनुवंशिक निरंतरता, दांपत्य सामंजस्य). Use short, clear sentences and everyday words like शादी, रिश्ता, प्यार, भरोसा, पैसा, सेहत, परिवार, बच्चों का सुख, समझदारी. Whenever you mention an astrology term (like मांगलिक, नाड़ी, भकूट), explain it in simple plain Hindi.'
+        : 'Write ALL text in clear, warm, easy-to-understand English.';
+
+      const callGeminiJson = async (prompt) => {
+        for (const mName of ['gemini-3.1-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-flash-lite']) {
+          try {
+            const m = genAI.getGenerativeModel({ model: mName });
+            const r = await m.generateContent(prompt);
+            const txt = (r?.response?.text?.() || '').replace(/```json|```/gi, '').trim();
+            return JSON.parse(txt);
+          } catch {
+            // try next fallback model
+          }
+        }
+        return null;
+      };
+
+      const chaptersPrompt = `You are a master Vedic Astrologer authoring a 25-Page Deep Match Making Analysis Report for this couple:
+${contextJson}
+
+${langInstruction}
+Write unique, deeply personalized 2-to-3 paragraph (120–160 words each) astrological narratives for EVERY chapter number from "2" to "25" (2: Executive Verdict, 3: Birth Profiles, 4: Ashtakoota Matrix, 5: Varna, 6: Vashya, 7: Tara, 8: Yoni, 9: Graha Maitri, 10: Gana, 11: Bhakoot, 12: Nadi, 13: D1 Lagna, 14: D9 Navamsha, 15: 7th House, 16: Manglik Dosha, 17: Stri Jataka, 18: Financial Synergy, 19: Progeny, 20: Longevity & Health, 21: 10-Year Dasha Timeline, 22: Career & Home Balance, 23: Family & In-Laws, 24: Remedies & Muhurta, 25: Final Verdict).
+Return ONLY a valid JSON object mapping string keys "2" through "25" to their narrative text, with NO markdown fences.`;
+
+      const qaPrompt = `You are a master Vedic Astrologer answering 25 couple matchmaking questions specifically for this couple:
+${contextJson}
+
+${langInstruction}
+Answer each of the following ${questions.length} questions in 2–3 personalized sentences citing the couple's names, Guna Milan score, and planetary compatibility.
+Return ONLY a valid JSON array of ${questions.length} answer strings in the exact same order, with NO markdown fences.
+Questions: ${JSON.stringify(questions)}`;
+
+      const [chapters, qaAnswers] = await Promise.all([
+        callGeminiJson(chaptersPrompt),
+        Array.isArray(questions) && questions.length ? callGeminiJson(qaPrompt) : Promise.resolve(null)
+      ]);
+
+      return res.json({
+        success: true,
+        language: isHi ? 'hi' : 'en',
+        chapters: chapters || {},
+        qaAnswers: Array.isArray(qaAnswers) ? qaAnswers : []
+      });
+    } catch (error) {
+      console.error('❌ Error generating Hybrid Matchmaking AI:', error);
+      return res.status(500).json({ success: false, error: error.message });
+    }
+  };
+
   // Generate 25-Page Hybrid Dhan Yog Report (Swiss Ephemeris + Gemini Flash)
   exports.generateDhanYogReport = async (req, res) => {
     try {
       const { generateDhanYog25PageData } = require('../services/hybridDhanYogService');
-      const { name, dateOfBirth, timeOfBirth, placeOfBirth, gender, coordinates, timezone } = req.body;
+      const { name, dateOfBirth, timeOfBirth, placeOfBirth, gender, coordinates, timezone, language } = req.body;
 
       const payload = {
         name: name || 'Seeker',
@@ -3642,7 +4427,8 @@ exports.getDailyHoroscope = async (req, res) => {
         gender: gender || 'male',
         coordinates: coordinates || '28.6139,77.2090',
         timezone: timezone || 'Asia/Kolkata',
-        tz_offset: 5.5
+        tz_offset: 5.5,
+        language: language || 'en'
       };
 
       console.log(`\n💎 [DhanYogReport] Initiating 25-Page Wealth Blueprint for: ${payload.name}`);
@@ -3650,19 +4436,21 @@ exports.getDailyHoroscope = async (req, res) => {
 
       return res.json({
         success: true,
+        language: payload.language,
         message: '25-Page Dhan Yog Wealth Report successfully generated.',
         pageAllocation: {
-          pages_1_to_3: 'Cover Page, Planetary Coordinates & Natal Baseline (D1 Rasi)',
-          pages_4_to_6: 'Wealth Houses Deep Dive (2nd, 5th, 9th, 11th Bhavas & Lords)',
-          pages_7_to_9: 'Classical Dhan Yogas & Lakshmi Yogas Detection & Strength',
-          pages_10_to_12: 'D2 (Hora) Chart Analysis & Wealth Type (Solar vs Lunar Wealth)',
-          pages_13_to_15: 'D10 (Career Wealth) & D11 (Rudramsha / Recurring Gains)',
-          pages_16_to_18: 'Sarvashtakavarga Financial Potential (2nd vs 11th vs 12th Bindus)',
-          pages_19_to_21: '10-Year Financial Timeline (Vimshottari Dasha & Jupiter Transits)',
-          pages_22_to_23: 'Stock Market, Real Estate, Business vs Job Guidance (AI Synthesized)',
-          pages_24_to_25: 'Classical Remedies, Gemstones, Yantras & Astrological Disclaimer'
+          pages_1_to_3: 'Cover Page, Scope & Reading Guide, Birth Data & Calculation Settings',
+          pages_4_to_6: 'Ascendant Foundation, D1 Planetary Placements Table & Whole-Sign House Map',
+          pages_7_to_11: 'Wealth Houses (2nd & 11th) & Classical Dhan Yogas I–IV',
+          pages_12_to_16: 'Career Pathway, Business/Partnerships, Property, Savings & Speculation Risk',
+          pages_17_to_18: 'Ashtakavarga Strength & Navamsa (D9) / D2 Hora / D10 Confirmation',
+          pages_19_to_21: 'Vimshottari Dasha Balance, Current Mahadasha & Antardasha Themes',
+          pages_22_to_25: 'Traditional Remedies, Financial Planning, Overall Assessment & Technical Notes'
         },
         chapters: result.chapters,
+        pages: result.pages || [],
+        raw_astronomical_data: result.raw_astronomical_data || {},
+        ai_synthesis_context: result.ai_synthesis_context || {},
         raw_astronomical_summary: {
           ascendant: result.ai_synthesis_context?.native?.ascendant_sign || 'Aries',
           moon_sign: result.ai_synthesis_context?.native?.moon_sign || 'Taurus',
@@ -3685,7 +4473,7 @@ exports.getDailyHoroscope = async (req, res) => {
   exports.generateRemedies25PageReport = async (req, res) => {
     try {
       const { generateRemedies25PageData } = require('../services/hybridRemediesService');
-      const { name, dateOfBirth, timeOfBirth, placeOfBirth, gender, coordinates, timezone } = req.body;
+      const { name, dateOfBirth, timeOfBirth, placeOfBirth, gender, coordinates, timezone, language } = req.body;
 
       const payload = {
         name: name || 'Seeker',
@@ -3695,7 +4483,8 @@ exports.getDailyHoroscope = async (req, res) => {
         gender: gender || 'male',
         coordinates: coordinates || '28.6139,77.2090',
         timezone: timezone || 'Asia/Kolkata',
-        tz_offset: 5.5
+        tz_offset: 5.5,
+        language: language || 'en'
       };
 
       console.log(`\n🪔 [RemediesReport] Initiating 25-Page Remedial Blueprint for: ${payload.name}`);

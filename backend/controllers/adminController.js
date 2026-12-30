@@ -527,31 +527,57 @@ exports.deleteAstrologer = async (req, res) => {
   try {
     const { id } = req.params;
 
-    // Check for pending appointments
-    const pendingAppointments = await Appointment.countDocuments({
-      astrologer: id,
-      status: { $in: ['scheduled', 'in_progress'] }
-    });
-
-    if (pendingAppointments > 0) {
-      return res.status(400).json({
-        message: `Cannot delete astrologer. ${pendingAppointments} pending appointments found.`
-      });
+    // Support both User._id and Astrologer._id
+    let astroProfile = await Astrologer.findById(id);
+    if (!astroProfile) {
+      astroProfile = await Astrologer.findOne({ userId: id });
     }
+    const targetUserId = astroProfile?.userId ? String(astroProfile.userId) : id;
+    const candidateIds = Array.from(new Set([id, targetUserId, astroProfile?._id ? String(astroProfile._id) : null].filter(Boolean)));
 
-    const astrologer = await User.findByIdAndDelete(id);
+    // Cancel any pending appointments for this astrologer so admin deletion succeeds cleanly
+    await Appointment.updateMany(
+      {
+        astrologer: { $in: candidateIds },
+        status: { $in: ['scheduled', 'in_progress'] }
+      },
+      { $set: { status: 'cancelled' } }
+    );
 
-    if (!astrologer || astrologer.role !== 'astrologer') {
+    const deletedUser = await User.findByIdAndDelete(targetUserId);
+    const deletedProfile = astroProfile
+      ? await Astrologer.findByIdAndDelete(astroProfile._id)
+      : await Astrologer.findOneAndDelete({ userId: targetUserId });
+
+    if (!deletedUser && !deletedProfile) {
       return res.status(404).json({ message: 'Astrologer not found' });
     }
 
-    // Delete corresponding Astrologer profile document
-    await Astrologer.findOneAndDelete({ userId: id });
-
-    res.json({ message: 'Astrologer deleted successfully' });
+    res.json({ success: true, message: 'Astrologer deleted successfully' });
   } catch (error) {
     console.error('Error deleting astrologer:', error);
     res.status(500).json({ message: 'Server error deleting astrologer' });
+  }
+};
+
+// Reset astrologer's approved device lock & active session (allows login on a new device)
+exports.resetAstrologerDeviceLock = async (req, res) => {
+  try {
+    const { id } = req.params;
+    let astroProfile = await Astrologer.findById(id);
+    const targetUserId = astroProfile?.userId ? String(astroProfile.userId) : id;
+    const updated = await User.findByIdAndUpdate(
+      targetUserId,
+      { $set: { trustedDeviceId: '', activeSessionId: '' }, $unset: { trustedDeviceBoundAt: '' } },
+      { new: true }
+    );
+    if (!updated) {
+      return res.status(404).json({ message: 'Astrologer user not found' });
+    }
+    res.json({ success: true, message: 'Astrologer device lock & active session reset successfully' });
+  } catch (error) {
+    console.error('Error resetting astrologer device lock:', error);
+    res.status(500).json({ message: 'Server error resetting device lock' });
   }
 };
 
@@ -796,13 +822,67 @@ exports.getAdminStats = async (req, res) => {
       }
     ]);
 
+    // Real Revenue & Wallet Summary
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+
+    const [todayRevAgg, monthRevAgg, userWalletAgg, astroPayoutAgg, pendingAstrologers] = await Promise.all([
+      Appointment.aggregate([
+        { $match: { createdAt: { $gte: startOfToday }, status: { $ne: 'cancelled' } } },
+        { $group: { _id: null, total: { $sum: { $ifNull: ['$amount', { $ifNull: ['$fee', 0] }] } } } }
+      ]),
+      Appointment.aggregate([
+        { $match: { createdAt: { $gte: startOfMonth }, status: { $ne: 'cancelled' } } },
+        { $group: { _id: null, total: { $sum: { $ifNull: ['$amount', { $ifNull: ['$fee', 0] }] } } } }
+      ]),
+      User.aggregate([
+        { $match: { role: 'client' } },
+        { $group: { _id: null, total: { $sum: { $ifNull: ['$walletBalance', 0] } } } }
+      ]),
+      User.aggregate([
+        { $match: { role: 'astrologer' } },
+        { $group: { _id: null, total: { $sum: { $ifNull: ['$walletBalance', 0] } } } }
+      ]),
+      Astrologer.find({ $or: [{ isVerified: false }, { status: 'pending' }] })
+        .select('_id userId name email specialization experience isVerified status createdAt')
+        .sort({ createdAt: -1 })
+        .limit(10)
+        .lean()
+    ]);
+
+    // Live System Health Check (Node, MongoDB, Python Swiss Ephemeris :8000, Gemini API key)
+    const mongoose = require('mongoose');
+    let pythonEngineOnline = false;
+    try {
+      const axios = require('axios');
+      const pyUrl = (process.env.PYTHON_ASTRO_URL || 'http://localhost:8000').replace(/\/+$/, '');
+      const pyRes = await axios.get(`${pyUrl}/docs`, { timeout: 2000 });
+      pythonEngineOnline = pyRes.status === 200;
+    } catch {
+      pythonEngineOnline = false;
+    }
+
     res.json({
       totalUsers,
       totalAstrologers,
       totalAppointments,
       appointmentsByStatus,
       monthlyAppointments,
-      topAstrologers
+      topAstrologers,
+      revenueSummary: {
+        todayRevenue: todayRevAgg[0]?.total || 0,
+        monthlyRevenue: monthRevAgg[0]?.total || 0,
+        totalWalletBalance: userWalletAgg[0]?.total || 0,
+        pendingPayouts: astroPayoutAgg[0]?.total || 0
+      },
+      systemHealth: {
+        node: true,
+        mongodb: mongoose.connection.readyState === 1,
+        pythonEngine: pythonEngineOnline,
+        geminiApi: Boolean(process.env.GEMINI_API_KEY)
+      },
+      pendingAstrologers: pendingAstrologers || []
     });
   } catch (error) {
     console.error('Error fetching admin stats:', error);
@@ -1082,5 +1162,47 @@ exports.getHomePageBackground = async (req, res) => {
   } catch (error) {
     console.error('Error fetching Home Page background image:', error);
     res.status(500).json({ message: 'Server error fetching image' });
+  }
+};
+
+// One-click Re-Index Vedic PDF Knowledge Base for Silent RAG (reloads in-memory cache with zero restart)
+exports.reindexVedicRag = async (req, res) => {
+  try {
+    const { execFile } = require('child_process');
+    const path = require('path');
+    const { reloadIndex } = require('../services/vedicRagService');
+
+    const pythonExe = process.env.PYTHON_VENV_EXE || 'D:\\Astro Consult-Vedic Astrology\\Vedic Astrology\\backend\\venv\\Scripts\\python.exe';
+    const scriptPath = path.join(__dirname, '..', 'rag', 'buildVedicRagIndex.py');
+
+    execFile(
+      pythonExe,
+      [scriptPath],
+      {
+        timeout: 600000,
+        maxBuffer: 20 * 1024 * 1024,
+        env: { ...process.env, PYTHONIOENCODING: 'utf-8' }
+      },
+      (err, stdout, stderr) => {
+        if (err) {
+          console.error('❌ RAG Re-Index error:', err.message, stderr);
+          return res.status(500).json({
+            success: false,
+            message: 'Failed to re-index Vedic PDFs',
+            error: stderr || err.message
+          });
+        }
+        const { totalChunks } = reloadIndex();
+        console.log(`✅ Admin triggered RAG Re-Index complete: ${totalChunks} chunks loaded`);
+        return res.json({
+          success: true,
+          message: `Successfully re-indexed Vedic PDF library (${totalChunks} knowledge chunks live).`,
+          totalChunks
+        });
+      }
+    );
+  } catch (error) {
+    console.error('Error in reindexVedicRag:', error);
+    res.status(500).json({ success: false, message: 'Server error starting RAG re-index' });
   }
 };

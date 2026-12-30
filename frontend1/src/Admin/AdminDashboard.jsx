@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import Navigation from '../components/Navigation';
-import { adminAPI } from '../services/api';
+import api, { adminAPI } from '../services/api';
 import {
   Users,
   Star,
@@ -31,10 +31,31 @@ const AdminDashboard = () => {
     totalAppointments: 0,
     appointmentsByStatus: [],
     monthlyAppointments: [],
-    topAstrologers: []
+    topAstrologers: [],
+    revenueSummary: { todayRevenue: 0, monthlyRevenue: 0, totalWalletBalance: 0, pendingPayouts: 0 },
+    systemHealth: { node: true, mongodb: true, pythonEngine: false, geminiApi: false },
+    pendingAstrologers: []
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [lastUpdated, setLastUpdated] = useState(null);
+  const [isReindexingRag, setIsReindexingRag] = useState(false);
+
+  const handleReindexVedicRag = async () => {
+    if (isReindexingRag) return;
+    setIsReindexingRag(true);
+    try {
+      const res = await api.post('/admin/reindex-rag', {}, { timeout: 240000 });
+      alert(`✅ ${res.data?.message || 'Vedic PDF RAG index refreshed!'}`);
+    } catch (err) {
+      console.error('RAG re-index error:', err);
+      alert(`❌ Re-index failed: ${err?.response?.data?.message || err.message}`);
+    } finally {
+      setIsReindexingRag(false);
+    }
+  };
+  const [announcementText, setAnnouncementText] = useState(() => localStorage.getItem('siteAnnouncementBanner') || '');
+  const [announcementSaved, setAnnouncementSaved] = useState(false);
 
   useEffect(() => {
     fetchAdminStats();
@@ -44,13 +65,71 @@ const AdminDashboard = () => {
     try {
       setLoading(true);
       const response = await adminAPI.getStats();
-      setStats(response.data);
+      setStats((prev) => ({ ...prev, ...response.data }));
+      setLastUpdated(new Date());
     } catch (err) {
       setError('Failed to fetch admin statistics');
       console.error('Error fetching admin stats:', err);
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSaveAnnouncement = () => {
+    if (announcementText.trim()) {
+      localStorage.setItem('siteAnnouncementBanner', announcementText.trim());
+    } else {
+      localStorage.removeItem('siteAnnouncementBanner');
+    }
+    setAnnouncementSaved(true);
+    setTimeout(() => setAnnouncementSaved(false), 2500);
+  };
+
+  const handleApprovePendingAstrologer = async (astro) => {
+    try {
+      const targetId = astro.userId || astro._id;
+      await adminAPI.updateAstrologer(targetId, { isVerified: true, status: 'active' });
+      fetchAdminStats();
+    } catch (err) {
+      alert('Failed to approve astrologer: ' + (err.response?.data?.message || err.message));
+    }
+  };
+
+  const handleRejectPendingAstrologer = async (astro) => {
+    if (!window.confirm(`Remove pending astrologer "${astro.name || astro.email}"?`)) return;
+    try {
+      await adminAPI.deleteAstrologer(astro.userId || astro._id);
+      fetchAdminStats();
+    } catch (err) {
+      alert('Failed to reject astrologer: ' + (err.response?.data?.message || err.message));
+    }
+  };
+
+  const handleExportDashboardCsv = () => {
+    const rev = stats.revenueSummary || {};
+    const rows = [
+      ['Metric', 'Value'],
+      ['Total Users', stats.totalUsers],
+      ['Total Astrologers', stats.totalAstrologers],
+      ['Total Appointments', stats.totalAppointments],
+      ['Today Revenue (INR)', rev.todayRevenue || 0],
+      ['Monthly Revenue (INR)', rev.monthlyRevenue || 0],
+      ['Total User Wallet Balance (INR)', rev.totalWalletBalance || 0],
+      ['Pending Astrologer Payouts (INR)', rev.pendingPayouts || 0],
+      [],
+      ['Month', 'Appointments'],
+      ...(stats.monthlyAppointments || []).map((m) => [`${m._id?.month}/${m._id?.year}`, m.count])
+    ];
+    const csv = rows.map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `AstroJi_Admin_Dashboard_${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const getStatusIcon = (status) => {
@@ -89,14 +168,64 @@ const AdminDashboard = () => {
 
       <Navigation />
 
-      <div className="relative z-10 py-8 px-4">
+      <div className="relative z-10 pt-[88px] sm:pt-[96px] pb-8 px-4">
         <div className="max-w-7xl mx-auto">
-          {/* Header */}
-          <div className="text-center mb-8">
-            <h1 className="text-4xl font-cinzel font-bold text-black mb-4">
-              Admin <span className="divine-text">Dashboard</span>
-            </h1>
-            <p className="text-black">Manage astrologers, appointments, and system overview</p>
+          {/* Header + Refresh & CSV Export */}
+          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
+            <div>
+              <h1 className="text-4xl font-cinzel font-bold text-black mb-1">
+                Admin <span className="divine-text">Dashboard</span>
+              </h1>
+              <p className="text-black text-sm">
+                Manage astrologers, appointments, revenue &amp; live system health
+                {lastUpdated && <span className="ml-2 text-xs text-gray-600">• Updated {lastUpdated.toLocaleTimeString()}</span>}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                onClick={fetchAdminStats}
+                className="px-4 py-2 rounded-xl bg-white hover:bg-gray-100 text-black text-xs font-bold border border-gray-300 shadow-xs transition cursor-pointer"
+              >
+                🔄 Refresh Stats
+              </button>
+              <button
+                onClick={handleReindexVedicRag}
+                disabled={isReindexingRag}
+                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-bold shadow-xs transition cursor-pointer"
+                title="Re-scan frontend1/pdf and refresh Silent Vedic RAG index live"
+              >
+                {isReindexingRag ? '⏳ Indexing PDFs...' : '📚 Re-Index Vedic PDFs'}
+              </button>
+              <button
+                onClick={handleExportDashboardCsv}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition cursor-pointer"
+              >
+                📥 Export CSV
+              </button>
+            </div>
+          </div>
+
+          {/* Live System Health Status Bar */}
+          <div className="glass-card rounded-xl p-3.5 mb-6 border border-gray-200 flex flex-wrap items-center justify-between gap-3">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-black">Live System Health:</span>
+            <div className="flex flex-wrap items-center gap-2.5 text-xs font-bold">
+              {[
+                ['Node Backend (5000)', stats.systemHealth?.node !== false],
+                ['Python Swiss Ephemeris (8000)', Boolean(stats.systemHealth?.pythonEngine)],
+                ['MongoDB', Boolean(stats.systemHealth?.mongodb)],
+                ['Gemini AI API', Boolean(stats.systemHealth?.geminiApi)]
+              ].map(([label, ok]) => (
+                <span
+                  key={label}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border ${
+                    ok ? 'bg-emerald-50 text-emerald-800 border-emerald-300' : 'bg-rose-50 text-rose-800 border-rose-300'
+                  }`}
+                >
+                  <span className={`w-2 h-2 rounded-full ${ok ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+                  {label}
+                </span>
+              ))}
+            </div>
           </div>
 
           {error && (
@@ -140,13 +269,132 @@ const AdminDashboard = () => {
             <div className="glass-card rounded-xl p-6 mystical-glow border border-mystic-indigo/20">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-black text-sm">Growth Rate</p>
-                  <p className="text-2xl font-bold text-black">+12%</p>
+                  <p className="text-black text-sm">Today&apos;s Revenue</p>
+                  <p className="text-2xl font-bold text-emerald-700">₹{(stats.revenueSummary?.todayRevenue || 0).toLocaleString()}</p>
                 </div>
-                <TrendingUp className="h-8 w-8 text-mystic-indigo" />
+                <TrendingUp className="h-8 w-8 text-emerald-600" />
               </div>
             </div>
           </div>
+
+          {/* Real Revenue & Wallet Overview Row */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+            <div className="glass-card rounded-xl p-5 border border-emerald-300/60">
+              <p className="text-xs font-bold uppercase text-gray-600">Monthly Revenue</p>
+              <p className="text-2xl font-extrabold text-emerald-800 mt-1">₹{(stats.revenueSummary?.monthlyRevenue || 0).toLocaleString()}</p>
+            </div>
+            <div className="glass-card rounded-xl p-5 border border-blue-300/60">
+              <p className="text-xs font-bold uppercase text-gray-600">Total User Wallet Balance</p>
+              <p className="text-2xl font-extrabold text-blue-800 mt-1">₹{(stats.revenueSummary?.totalWalletBalance || 0).toLocaleString()}</p>
+            </div>
+            <div className="glass-card rounded-xl p-5 border border-amber-300/60">
+              <p className="text-xs font-bold uppercase text-gray-600">Pending Astrologer Payouts</p>
+              <p className="text-2xl font-extrabold text-amber-800 mt-1">₹{(stats.revenueSummary?.pendingPayouts || 0).toLocaleString()}</p>
+            </div>
+          </div>
+
+          {/* Interactive Monthly Trend Chart + Broadcast Banner + Pending Approvals */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+            {/* Monthly Appointments Trend Chart */}
+            <div className="glass-card rounded-xl p-6 border border-gray-200">
+              <h3 className="text-base font-bold text-black mb-4 flex items-center gap-2">
+                <BarChart3 className="h-5 w-5 text-indigo-600" />
+                Monthly Appointments Trend
+              </h3>
+              {Array.isArray(stats.monthlyAppointments) && stats.monthlyAppointments.length > 0 ? (() => {
+                const ordered = [...stats.monthlyAppointments].reverse();
+                const maxVal = Math.max(1, ...ordered.map((m) => m.count || 0));
+                return (
+                  <div className="flex items-end gap-2.5 h-40 pt-4">
+                    {ordered.map((m, idx) => {
+                      const pct = Math.max(8, Math.round(((m.count || 0) / maxVal) * 100));
+                      return (
+                        <div key={idx} className="flex-1 flex flex-col items-center gap-1 h-full justify-end">
+                          <span className="text-[10px] font-bold text-indigo-900">{m.count}</span>
+                          <div
+                            title={`${m._id?.month}/${m._id?.year}: ${m.count} appointments`}
+                            className="w-full max-w-[36px] rounded-t-lg bg-gradient-to-t from-indigo-600 to-amber-500 transition-all"
+                            style={{ height: `${pct}%` }}
+                          />
+                          <span className="text-[10px] font-semibold text-gray-600">{m._id?.month}/{String(m._id?.year || '').slice(-2)}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })() : (
+                <p className="text-xs text-gray-600">No monthly appointment data yet.</p>
+              )}
+            </div>
+
+            {/* Quick Broadcast Announcement / Offer Banner Control */}
+            <div className="glass-card rounded-xl p-6 border border-amber-300/70 space-y-3">
+              <h3 className="text-base font-bold text-black flex items-center gap-2">
+                📢 Quick Broadcast Announcement / Offer Banner
+              </h3>
+              <p className="text-xs text-gray-700">Post a site-wide festival offer or maintenance notice (e.g., &ldquo;Navratri Special: 20% Off 100-Page Kundali&rdquo;).</p>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={announcementText}
+                  onChange={(e) => setAnnouncementText(e.target.value)}
+                  placeholder="Enter banner message..."
+                  className="flex-1 px-3 py-2 text-xs rounded-lg border border-gray-300 bg-white text-black"
+                />
+                <button
+                  onClick={handleSaveAnnouncement}
+                  className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer"
+                >
+                  Save
+                </button>
+                <button
+                  onClick={() => { setAnnouncementText(''); localStorage.removeItem('siteAnnouncementBanner'); }}
+                  className="px-3 py-2 rounded-lg bg-gray-200 hover:bg-gray-300 text-black text-xs font-bold cursor-pointer"
+                >
+                  Clear
+                </button>
+              </div>
+              {announcementSaved && <p className="text-xs font-bold text-emerald-700">✅ Broadcast banner updated!</p>}
+              {announcementText && (
+                <div className="p-2.5 rounded-lg bg-amber-100 border border-amber-300 text-xs font-bold text-amber-950 text-center">
+                  Preview: {announcementText}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Pending Astrologer Approvals Queue */}
+          {Array.isArray(stats.pendingAstrologers) && stats.pendingAstrologers.length > 0 && (
+            <div className="glass-card rounded-xl p-6 mb-8 border border-amber-300">
+              <h3 className="text-base font-bold text-black mb-3">
+                ⏳ Pending Astrologer Approvals ({stats.pendingAstrologers.length})
+              </h3>
+              <div className="space-y-2">
+                {stats.pendingAstrologers.map((astro) => (
+                  <div key={astro._id} className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-white border border-gray-200 text-xs">
+                    <div>
+                      <div className="font-bold text-black">{astro.name || 'Unnamed Astrologer'}</div>
+                      <div className="text-gray-600">{astro.email || ''} • {astro.specialization || 'Vedic Astrology'}</div>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => handleApprovePendingAstrologer(astro)}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+                      >
+                        ✅ Approve
+                      </button>
+                      <button
+                        onClick={() => handleRejectPendingAstrologer(astro)}
+                        className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer"
+                      >
+                        ❌ Reject
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Quick Actions */}
           <div className="grid grid-cols-1 md:grid-cols-5 gap-6 mb-8">
@@ -194,16 +442,7 @@ const AdminDashboard = () => {
               <p className="text-black text-center">Review and manage user videos</p>
             </Link>
 
-            <Link
-              to="/admin/n8n-videos"
-              className="glass-card rounded-xl p-6 hover:shadow-mystical transition-all duration-300 transform hover:scale-105 border border-divine-orange/20 group"
-            >
-              <div className="flex items-center justify-center mb-4">
-                <Zap className="h-12 w-12 text-divine-orange group-hover:scale-110 transition-transform" />
-              </div>
-              <h3 className="text-xl font-semibold text-black text-center mb-2">n8n Video Gen</h3>
-              <p className="text-black text-center">AI video generation requests</p>
-            </Link>
+
 
             {/* New Home Page Video Upload Link */}
             <Link
@@ -229,29 +468,8 @@ const AdminDashboard = () => {
               <p className="text-black text-center">Upload Lord Ganesha image for Kundali Matching</p>
             </Link>
 
-            {/* Kundali Matching Background Upload Link */}
-            <Link
-              to="/admin/kundali-matching-background"
-              className="glass-card rounded-xl p-6 hover:shadow-mystical transition-all duration-300 transform hover:scale-105 border border-cosmic-pink/20 group"
-            >
-              <div className="flex items-center justify-center mb-4">
-                <ImageIcon className="h-12 w-12 text-cosmic-pink group-hover:scale-110 transition-transform" />
-              </div>
-              <h3 className="text-xl font-semibold text-black text-center mb-2">Kundali Matching Background</h3>
-              <p className="text-black text-center">Upload background image for Kundali Matching</p>
-            </Link>
 
-            {/* Home Page Background Upload Link */}
-            <Link
-              to="/admin/homepage-background"
-              className="glass-card rounded-xl p-6 hover:shadow-mystical transition-all duration-300 transform hover:scale-105 border border-astro-gold/20 group"
-            >
-              <div className="flex items-center justify-center mb-4">
-                <ImageIcon className="h-12 w-12 text-astro-gold group-hover:scale-110 transition-transform" />
-              </div>
-              <h3 className="text-xl font-semibold text-black text-center mb-2">Home Page Background</h3>
-              <p className="text-black text-center">Upload background image for Home Page</p>
-            </Link>
+
 
             {/* Shopping Portal Links */}
             <Link
@@ -296,6 +514,14 @@ const AdminDashboard = () => {
               </div>
               <h3 className="text-xl font-semibold text-black text-center mb-2">Audit Logs</h3>
               <p className="text-black text-center">Track Astro Tools usage logs</p>
+            </Link>
+            <Link
+              to="/admin/astrologers"
+              className="glass-card rounded-xl p-6 hover:shadow-mystical transition-all duration-300 transform hover:scale-105 border border-amber-500/30 group"
+            >
+              <div className="flex items-center justify-center mb-4 text-4xl">🔓</div>
+              <h3 className="text-xl font-semibold text-black text-center mb-2">Reset Device Lock</h3>
+              <p className="text-black text-center">Unlock astrologer devices &amp; force logout</p>
             </Link>
           </div>
 

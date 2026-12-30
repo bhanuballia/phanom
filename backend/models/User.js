@@ -64,6 +64,13 @@ const userSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
+  trustedDeviceId: {
+    type: String,
+    default: ''
+  },
+  trustedDeviceBoundAt: {
+    type: Date
+  },
   // Additional fields for astrologers
   specialization: {
     type: [String],

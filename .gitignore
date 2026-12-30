@@ -29,3 +29,9 @@ pnpm-debug.log*
 *.njsproj
 *.sln
 *.sw?
+
+# Large reference PDF books (local RAG source)
+frontend1/pdf/
+remedies_eng.pdf
+Sanjeev_Dhan_Yoga_Report_25_Pages (1).pdf
+

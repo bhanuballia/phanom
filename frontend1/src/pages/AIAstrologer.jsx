@@ -10,6 +10,7 @@ import { API_BASE_URL, PYTHON_ASTRO_URL } from '../services/api';
 import { FeatureDetector } from '../utils/browserCompatibility';
 import VedAstroChatClient from '../utils/vedastroChat';
 import { PRESET_QUESTIONS, CHAT_TOPICS } from '../data/chatPresets';
+import { LOVE_ROMANCE_SUBCATEGORIES } from '../data/loveRomanceQuestions';
 import {
     Send,
     Sparkles,
@@ -95,12 +96,20 @@ const TOPIC_QUESTIONS = [
     },
     {
         id: 'love',
-        label: '❤️ Love Affairs',
+        label: '💘 Love & Romance',
         questions: [
-            'Will my current love relationship lead to marriage?',
-            'Is my partner loyal and emotionally compatible with me?',
-            'Will reconciliation happen after separation?',
-            'What planetary transit is affecting my love life right now?'
+            'When will I find true love and meet my soulmate?',
+            'Will my love relationship turn into marriage?',
+            'Will my family accept our love marriage or is inter-caste marriage indicated?',
+            'Does my partner truly love me and is our relationship stable?',
+            'Can my ex return or should I move on to a new relationship?',
+            'Will our long-distance relationship succeed?',
+            'Is there any hidden obstacle, Manglik Dosha, or Saturn delay in my love life?',
+            'Is this relationship karmic or from a past life?',
+            'Is physical compatibility and Venus strong in my chart?',
+            'Am I in a love triangle or is there confusion in my relationship?',
+            'Will I find true love again or have a happier second marriage?',
+            'What does my Navamsha (D9) reveal about my future spouse?'
         ]
     },
     {
@@ -291,6 +300,189 @@ const TypewriterStream = ({ text, stopFlagRef, onComplete }) => {
     );
 };
 
+const CHART_REQUEST_REGEX = /\b(north indian|lagna chart|birth chart|kundali|kundli|d1 chart)\b|लग्न|कुंडली|चार्ट/i;
+const LOSHU_REQUEST_REGEX = /\b(numerolog|lo\s*shu|loshu|mulank|moolank|bhagyank|lucky\s*number|destiny\s*number|life\s*path)\b|अंक\s*ज्योतिष|मूलांक|भाग्यांक/i;
+const DASHA_REQUEST_REGEX = /\b(dasha|mahadasha|antardasha|pratyantardasha|sookshma|prana\s*dasha|vimshottari|5\s*layer|five\s*layer)\b|दशा|महादशा|अंतर्दशा/i;
+
+function InlineLoShuGrid({ dob }) {
+    const cleanDob = String(dob || '').slice(0, 10);
+    if (!cleanDob) return null;
+    const reduce9 = (n) => {
+        let s = Number(n) || 0;
+        while (s > 9) s = String(s).split('').reduce((a, b) => a + Number(b), 0);
+        return s || 9;
+    };
+    const parts = cleanDob.split('-').map(Number);
+    const dd = parts[2] || 1;
+    const digits = cleanDob.replace(/\D/g, '').split('').map(Number).filter((d) => d >= 1 && d <= 9);
+    const mulank = reduce9(dd);
+    const bhagyank = reduce9(digits.reduce((a, b) => a + b, 0));
+    const counts = {};
+    [...digits, mulank, bhagyank].forEach((n) => { counts[n] = (counts[n] || 0) + 1; });
+    const gridOrder = [4, 9, 2, 3, 5, 7, 8, 1, 6];
+
+    return (
+        <div className="mt-3 p-3.5 rounded-2xl bg-gradient-to-br from-amber-50 to-orange-50/70 border border-amber-300 flex flex-col items-center">
+            <div className="text-xs font-extrabold text-amber-950 mb-2">
+                🔢 Vedic Lo Shu Grid (DOB: {cleanDob}) • Mulank: <span className="text-purple-800">{mulank}</span> • Bhagyank: <span className="text-purple-800">{bhagyank}</span>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5 w-48">
+                {gridOrder.map((num) => {
+                    const c = counts[num] || 0;
+                    return (
+                        <div
+                            key={num}
+                            className={`h-12 rounded-xl flex items-center justify-center font-black text-sm border-2 ${c > 0
+                                ? 'bg-amber-200/80 border-amber-600 text-amber-950 shadow-2xs'
+                                : 'bg-white/60 border-dashed border-stone-300 text-stone-300'
+                                }`}
+                        >
+                            {c > 0 ? String(num).repeat(Math.min(c, 4)) : '—'}
+                        </div>
+                    );
+                })}
+            </div>
+        </div>
+    );
+}
+
+function InlineFiveLayerDashaBar({ dob, realChartData }) {
+    const cleanDob = String(dob || '').slice(0, 10);
+    if (!cleanDob) return null;
+    const signs = ['Aries', 'Taurus', 'Gemini', 'Cancer', 'Leo', 'Virgo', 'Libra', 'Scorpio', 'Sagittarius', 'Capricorn', 'Aquarius', 'Pisces'];
+    const vSeq = ['Ketu', 'Venus', 'Sun', 'Moon', 'Mars', 'Rahu', 'Jupiter', 'Saturn', 'Mercury'];
+    const vYrs = { Ketu: 7, Venus: 20, Sun: 6, Moon: 10, Mars: 7, Rahu: 18, Jupiter: 16, Saturn: 19, Mercury: 17 };
+    const moon = (realChartData?.planet_positions || []).find((p) => (p.planet || p.name) === 'Moon');
+    const mSignIdx = signs.findIndex((s) => s.toLowerCase() === String(moon?.sign || '').toLowerCase());
+    const mDeg = parseFloat(moon?.degree ?? moon?.full_degree ?? 15);
+    const moonLon = mSignIdx >= 0 ? (mSignIdx * 30 + (mDeg % 30)) : (mDeg % 360);
+    const nakSpan = 360 / 27;
+    const nakIdx = Math.floor(moonLon / nakSpan) % 27;
+    const fracElapsed = (moonLon % nakSpan) / nakSpan;
+    const MS_YR = 365.25 * 24 * 3600 * 1000;
+    const birthMs = new Date(`${cleanDob}T12:00:00Z`).getTime();
+    if (isNaN(birthMs)) return null;
+    const nowMs = Date.now();
+    const startIdx = nakIdx % 9;
+    let cur = birthMs - fracElapsed * vYrs[vSeq[startIdx]] * MS_YR;
+
+    const findSub = (pStart, pDur, pLord) => {
+        const pIdx = vSeq.indexOf(pLord);
+        let c = pStart;
+        for (let k = 0; k < 9; k++) {
+            const lord = vSeq[(pIdx + k) % 9];
+            const dur = (pDur * vYrs[lord]) / 120;
+            if (nowMs >= c && nowMs < c + dur) return { lord, start: c, end: c + dur, dur };
+            c += dur;
+        }
+        return { lord: pLord, start: pStart, end: pStart + pDur, dur: pDur };
+    };
+
+    let l1 = null;
+    for (let i = 0; i < 12; i++) {
+        const md = vSeq[(startIdx + i) % 9];
+        const dur = vYrs[md] * MS_YR;
+        if (nowMs >= cur && nowMs < cur + dur) {
+            l1 = { lord: md, start: cur, end: cur + dur, dur };
+            break;
+        }
+        cur += dur;
+    }
+    if (!l1) return null;
+    const l2 = findSub(l1.start, l1.dur, l1.lord);
+    const l3 = findSub(l2.start, l2.dur, l2.lord);
+    const l4 = findSub(l3.start, l3.dur, l3.lord);
+    const l5 = findSub(l4.start, l4.dur, l4.lord);
+    const fmt = (ms) => new Date(ms).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: '2-digit', timeZone: 'UTC' });
+
+    const layers = [
+        { tag: 'Mahadasha', ...l1, cls: 'bg-purple-900 text-amber-200 border-purple-700' },
+        { tag: 'Antardasha', ...l2, cls: 'bg-indigo-800 text-white border-indigo-600' },
+        { tag: 'Pratyantar', ...l3, cls: 'bg-amber-700 text-white border-amber-500' },
+        { tag: 'Sookshma', ...l4, cls: 'bg-amber-100 text-amber-950 border-amber-400' },
+        { tag: 'Prana', ...l5, cls: 'bg-emerald-50 text-emerald-900 border-emerald-300' }
+    ];
+
+    return (
+        <div className="mt-3 p-3 rounded-2xl bg-purple-50/70 border border-purple-200">
+            <div className="text-[11px] font-black uppercase tracking-wider text-purple-950 mb-2">
+                ⏳ Live 5-Layer Vimshottari Dasha Active Today
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+                {layers.map((ly) => (
+                    <div key={ly.tag} className={`rounded-xl px-2 py-1.5 border text-center ${ly.cls}`}>
+                        <div className="text-[9px] uppercase tracking-wider opacity-80 font-bold">{ly.tag}</div>
+                        <div className="text-xs font-black">{ly.lord}</div>
+                        <div className="text-[9px] opacity-85 mt-0.5">{fmt(ly.end)}</div>
+                    </div>
+                ))}
+            </div>
+        </div>
+    );
+}
+
+function InlineNorthIndianChart({ realChartData }) {
+    let ws = realChartData || null;
+    if (!ws) {
+        try {
+            const raw = localStorage.getItem('worksheetData');
+            if (raw) ws = JSON.parse(raw);
+        } catch { }
+    }
+    const signs = ['Aries', 'Taurus', 'Gemini', 'Cancer', 'Leo', 'Virgo', 'Libra', 'Scorpio', 'Sagittarius', 'Capricorn', 'Aquarius', 'Pisces'];
+    const abbr = { Sun: 'Su', Moon: 'Mo', Mars: 'Ma', Mercury: 'Me', Jupiter: 'Ju', Venus: 'Ve', Saturn: 'Sa', Rahu: 'Ra', Ketu: 'Ke' };
+    const houses = ws?.chart?.houses || ws?.charts?.houses || ws?.charts?.d1?.houses;
+    const ascSign =
+        houses?.[1]?.sign_name ||
+        houses?.['1']?.sign_name ||
+        ws?.chart?.ascendant_sign ||
+        ws?.charts?.d1?.ascendant_sign ||
+        ws?.basic_details?.ascendant ||
+        ws?.ascendant_sign ||
+        'Aries';
+    const ascIdx = Math.max(0, signs.findIndex(s => s.toLowerCase() === String(ascSign).toLowerCase()));
+    const rawPlanets = ws?.planet_positions || ws?.planets || ws?.chart?.planets || ws?.charts?.d1?.planets || [];
+    const houseMap = {};
+    const list = Array.isArray(rawPlanets) ? rawPlanets : Object.entries(rawPlanets).map(([k, v]) => ({ name: k, ...v }));
+    list.forEach(p => {
+        const pName = p.planet || p.name;
+        if (!abbr[pName]) return;
+        const sIdx = signs.findIndex(s => s.toLowerCase() === String(p.sign || p.rashi || '').toLowerCase());
+        const h = Number(p.house) || (sIdx >= 0 ? ((sIdx - ascIdx + 12) % 12) + 1 : 1);
+        if (!houseMap[h]) houseMap[h] = [];
+        houseMap[h].push(abbr[pName]);
+    });
+    const hCoords = { 1: [105, 52], 2: [52, 26], 3: [26, 54], 4: [52, 105], 5: [26, 156], 6: [52, 184], 7: [105, 156], 8: [158, 184], 9: [184, 156], 10: [158, 105], 11: [184, 54], 12: [158, 26] };
+    const sCoords = { 1: [105, 84], 2: [52, 42], 3: [40, 54], 4: [84, 105], 5: [40, 156], 6: [52, 168], 7: [105, 128], 8: [158, 168], 9: [170, 156], 10: [126, 105], 11: [170, 54], 12: [158, 42] };
+
+    return (
+        <div className="mb-3 p-3 rounded-2xl bg-amber-50/90 border border-amber-300 flex flex-col items-center">
+            <div className="text-xs font-extrabold text-amber-900 mb-1.5">
+                🕉️ North Indian Lagna Chart (D1) — {ascSign} Ascendant
+            </div>
+            <svg viewBox="0 0 210 210" width="260" height="260" className="bg-amber-50 border-2 border-amber-700 rounded-lg shadow-sm">
+                <rect x="2" y="2" width="206" height="206" fill="none" stroke="#b45309" strokeWidth="1.5" />
+                <line x1="2" y1="2" x2="208" y2="208" stroke="#d97706" strokeWidth="1.2" />
+                <line x1="208" y1="2" x2="2" y2="208" stroke="#d97706" strokeWidth="1.2" />
+                <polygon points="105,2 208,105 105,208 2,105" fill="none" stroke="#b45309" strokeWidth="1.3" />
+                {Array.from({ length: 12 }, (_, i) => {
+                    const h = i + 1;
+                    const signNum = ((ascIdx + i) % 12) + 1;
+                    const [sx, sy] = sCoords[h];
+                    const [px, py] = hCoords[h];
+                    const pTxt = (houseMap[h] || []).join(' ');
+                    return (
+                        <g key={h}>
+                            <text x={sx} y={sy} fontSize="10" fill="#9a3412" fontWeight="800" textAnchor="middle">{signNum}</text>
+                            {pTxt && <text x={px} y={py} fontSize="11.5" fill="#1e1b4b" fontWeight="900" textAnchor="middle">{pTxt}</text>}
+                        </g>
+                    );
+                })}
+            </svg>
+        </div>
+    );
+}
+
 export default function AIAstrologer() {
     const { isAuthenticated, user } = useAuth();
     const { currentLang, changeLanguage } = useLanguage();
@@ -326,8 +518,26 @@ export default function AIAstrologer() {
     const [jarvisMode, setJarvisMode] = useState(false);
     const [liveTranscript, setLiveTranscript] = useState('');
     const [selectedTopic, setSelectedTopic] = useState('marriage');
+    const [selectedLoveSub, setSelectedLoveSub] = useState('love_life');
     const [showPresetQuestions, setShowPresetQuestions] = useState(true);
     const [copiedId, setCopiedId] = useState(null);
+    const [feedbackMap, setFeedbackMap] = useState({});
+
+    const handleChatFeedback = async (msgId, rating, replyText, prevQuestion = '') => {
+        setFeedbackMap((prev) => ({ ...prev, [msgId]: rating }));
+        try {
+            await fetch(`${API_BASE_URL}/chatbot/feedback`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    userId: isAuthenticated && user ? user._id : 'anonymous',
+                    question: prevQuestion,
+                    replySnippet: String(replyText || '').slice(0, 350),
+                    rating
+                })
+            });
+        } catch { }
+    };
     const [lastUserPrompt, setLastUserPrompt] = useState(null);
 
     // Horoscope profiles + Real Chart Data
@@ -352,6 +562,9 @@ export default function AIAstrologer() {
     const recognitionRef = useRef(null);
     const jarvisModeRef = useRef(false);
     const isSpeakingRef = useRef(false);
+    const audioPlayerRef = useRef(null);
+    const speechTokenRef = useRef(0);
+    const [isSpeaking, setIsSpeaking] = useState(false);
     const handleSendRef = useRef(null);
 
     // Initialize VedAstro Chat Client
@@ -445,6 +658,101 @@ export default function AIAstrologer() {
         }
     }, [activeSessionId]);
 
+    // Enrich the Welcome Message with full personalized Vedic Profile (Birth Details, Lagna/Moon/Sun/Nakshatra, Doshas & 5-Layer Dasha)
+    useEffect(() => {
+        if (!selectedHoroscope?.dob || !realChartData) return;
+        const houses = realChartData.chart?.houses || realChartData.charts?.houses || realChartData.charts?.d1?.houses;
+        const lagna = houses?.[1]?.sign_name || houses?.['1']?.sign_name || realChartData.ascendant_sign || 'Unknown';
+        const pList = realChartData.planet_positions || [];
+        const byName = {};
+        pList.forEach((p) => { byName[(p.planet || p.name || '').toLowerCase()] = p; });
+        const moon = byName.moon;
+        const sun = byName.sun;
+        const moonSign = moon?.sign || realChartData.moon_sign || 'Unknown';
+        const sunSign = sun?.sign || 'Unknown';
+        const birthNak = moon?.nakshatra || 'Unknown';
+
+        // Dosha checks (Manglik, Pitra, Kaal Sarpa)
+        const marsH = Number(byName.mars?.house || 0);
+        const isManglik = [1, 2, 4, 7, 8, 12].includes(marsH);
+        const rahuH = Number(byName.rahu?.house || 0);
+        const ketuH = Number(byName.ketu?.house || 0);
+        const sunH = Number(sun?.house || 0);
+        const satH = Number(byName.saturn?.house || 0);
+        const isPitra = Boolean(sunH && (sunH === rahuH || sunH === ketuH || sunH === satH || rahuH === 9));
+        const sevenH = ['sun', 'moon', 'mars', 'mercury', 'jupiter', 'venus', 'saturn'].map((k) => Number(byName[k]?.house || 0)).filter(Boolean);
+        const isKaalSarpa = rahuH && ketuH && sevenH.length === 7 && (
+            sevenH.every((h) => ((h - rahuH + 12) % 12) <= ((ketuH - rahuH + 12) % 12)) ||
+            sevenH.every((h) => ((h - ketuH + 12) % 12) <= ((rahuH - ketuH + 12) % 12))
+        );
+        const activeDoshas = [
+            isManglik ? `Manglik Dosha (Mars H${marsH})` : null,
+            isPitra ? 'Pitra Dosha' : null,
+            isKaalSarpa ? 'Kaal Sarpa Dosha' : null
+        ].filter(Boolean);
+        const doshaSummary = activeDoshas.length > 0 ? activeDoshas.join(', ') : 'None (Free from Manglik, Pitra & Kaal Sarpa Dosha)';
+
+        // Live 5-Layer Vimshottari Dasha (Mahadasha -> Antardasha -> Pratyantardasha -> Sookshma -> Prana)
+        let fiveLayerStr = '';
+        try {
+            const signs = ['Aries', 'Taurus', 'Gemini', 'Cancer', 'Leo', 'Virgo', 'Libra', 'Scorpio', 'Sagittarius', 'Capricorn', 'Aquarius', 'Pisces'];
+            const vSeq = ['Ketu', 'Venus', 'Sun', 'Moon', 'Mars', 'Rahu', 'Jupiter', 'Saturn', 'Mercury'];
+            const vYrs = { Ketu: 7, Venus: 20, Sun: 6, Moon: 10, Mars: 7, Rahu: 18, Jupiter: 16, Saturn: 19, Mercury: 17 };
+            const mSignIdx = signs.findIndex((s) => s.toLowerCase() === String(moonSign).toLowerCase());
+            const mDeg = parseFloat(moon?.degree ?? moon?.full_degree ?? 15);
+            const moonLon = mSignIdx >= 0 ? (mSignIdx * 30 + (mDeg % 30)) : (mDeg % 360);
+            const nakSpan = 360 / 27;
+            const nakIdx = Math.floor(moonLon / nakSpan) % 27;
+            const fracElapsed = (moonLon % nakSpan) / nakSpan;
+            const MS_YR = 365.25 * 24 * 3600 * 1000;
+            const birthMs = new Date(`${String(selectedHoroscope.dob).slice(0, 10)}T12:00:00Z`).getTime();
+            const nowMs = Date.now();
+            const startIdx = nakIdx % 9;
+            let cur = birthMs - fracElapsed * vYrs[vSeq[startIdx]] * MS_YR;
+            const findSub = (pStart, pDur, pLord) => {
+                const pIdx = vSeq.indexOf(pLord);
+                let c = pStart;
+                for (let k = 0; k < 9; k++) {
+                    const lord = vSeq[(pIdx + k) % 9];
+                    const dur = (pDur * vYrs[lord]) / 120;
+                    if (nowMs >= c && nowMs < c + dur) return { lord, start: c, dur };
+                    c += dur;
+                }
+                return { lord: pLord, start: pStart, dur: pDur };
+            };
+            let l1 = null;
+            for (let i = 0; i < 12; i++) {
+                const md = vSeq[(startIdx + i) % 9];
+                const dur = vYrs[md] * MS_YR;
+                if (nowMs >= cur && nowMs < cur + dur) { l1 = { lord: md, start: cur, dur }; break; }
+                cur += dur;
+            }
+            if (l1) {
+                const l2 = findSub(l1.start, l1.dur, l1.lord);
+                const l3 = findSub(l2.start, l2.dur, l2.lord);
+                const l4 = findSub(l3.start, l3.dur, l3.lord);
+                const l5 = findSub(l4.start, l4.dur, l4.lord);
+                fiveLayerStr = `${l1.lord} → ${l2.lord} → ${l3.lord} → ${l4.lord} → ${l5.lord}`;
+            }
+        } catch {}
+
+        const displayName = (selectedHoroscope.name || 'Seeker').replace(/\s*Chart$/i, '');
+        const personalizedWelcome =
+            `🙏 **Namaste, ${displayName}!** I am **${astrologerName}**, your Vedic AI Astrologer.\n\n` +
+            `**Birth Profile:** ${String(selectedHoroscope.dob).slice(0, 10)} • ${selectedHoroscope.tob || '12:00'} • ${selectedHoroscope.pob || 'India'}\n\n` +
+            `**Vedic Chart:** Ascendant (Lagna): **${lagna}** | Moon Sign: **${moonSign}** | Sun Sign: **${sunSign}** | Birth Nakshatra: **${birthNak}**\n\n` +
+            `**Dosha Check:** ${doshaSummary}\n\n` +
+            (fiveLayerStr ? `**Active 5-Layer Dasha (Today):** **${fiveLayerStr}** *(Mahadasha → Antardasha → Pratyantar → Sookshma → Prana)*\n\n` : '') +
+            `Ask me anything about your Kundali, Marriage, Career, Finance, Health, or Vedic Remedies! ✨🕉️`;
+
+        setMessages((prev) => {
+            if (!prev || prev.length === 0) return prev;
+            if (!prev[0]?.isWelcome) return prev;
+            if (prev[0].text === personalizedWelcome) return prev;
+            return [{ ...prev[0], text: personalizedWelcome }, ...prev.slice(1)];
+        });
+    }, [selectedHoroscope, realChartData, astrologerName]);
+
     // Persist active session to localStorage whenever messages change
     useEffect(() => {
         if (!messages || messages.length === 0) return;
@@ -523,14 +831,14 @@ export default function AIAstrologer() {
                     handleSendRef.current?.(cleaned);
                 }
                 if (!jarvisModeRef.current) {
-                    try { recognition.stop(); } catch {}
+                    try { recognition.stop(); } catch { }
                 }
             }
         };
 
         recognitionRef.current = recognition;
         return () => {
-            try { recognition.stop(); } catch {}
+            try { recognition.stop(); } catch { }
         };
     }, [currentLang]);
 
@@ -543,13 +851,13 @@ export default function AIAstrologer() {
             jarvisModeRef.current = false;
             setJarvisMode(false);
             setLiveTranscript('');
-            try { recognitionRef.current.stop(); } catch {}
+            try { recognitionRef.current.stop(); } catch { }
             if (window.speechSynthesis) window.speechSynthesis.cancel();
         } else {
             jarvisModeRef.current = true;
             setJarvisMode(true);
             setVoiceEnabled(true);
-            try { recognitionRef.current.start(); } catch {}
+            try { recognitionRef.current.start(); } catch { }
         }
     };
 
@@ -565,37 +873,115 @@ export default function AIAstrologer() {
         return { houses, lagna, moonSign, moonNak, currentDasha };
     }, [realChartData]);
 
-    const speakText = (text) => {
-        if (!voiceEnabled || !FeatureDetector.supportsSpeechSynthesis()) return;
-        window.speechSynthesis.cancel();
-        const utterance = new SpeechSynthesisUtterance(text.replace(/[*#_`]/g, ''));
-        const locale = LANG_TO_SPEECH_LOCALE[currentLang] || 'en-IN';
+    const stopAllSpeech = () => {
+        speechTokenRef.current += 1;
+        try {
+            if (audioPlayerRef.current) {
+                audioPlayerRef.current.pause();
+                audioPlayerRef.current.currentTime = 0;
+                audioPlayerRef.current = null;
+            }
+        } catch { }
+        try { window.speechSynthesis?.cancel(); } catch { }
+        isSpeakingRef.current = false;
+        setIsSpeaking(false);
+    };
+
+    const speakText = async (text, force = false) => {
+        if (!voiceEnabled && !force) return;
+        const clean = String(text || '')
+            .replace(/<[^>]+>/g, ' ')
+            .replace(/[*#_`]/g, '')
+            .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
+            .replace(/\s+/g, ' ')
+            .trim();
+        if (!clean) return;
+
+        stopAllSpeech();
+        const myToken = speechTokenRef.current;
+
+        // 1. Try 100% Free Neural edge-tts Voice Engine (Direct GET streaming -> starts speaking in ~0.4s!)
+        try {
+            const streamUrl = `${PYTHON_ASTRO_URL}/api/tts/stream?lang=${encodeURIComponent(currentLang || 'en')}&text=${encodeURIComponent(clean.slice(0, 1400))}`;
+            if (myToken !== speechTokenRef.current) return;
+            const audio = new Audio(streamUrl);
+            audioPlayerRef.current = audio;
+
+            audio.onplay = () => {
+                if (myToken !== speechTokenRef.current) {
+                    try { audio.pause(); } catch { }
+                    return;
+                }
+                isSpeakingRef.current = true;
+                setIsSpeaking(true);
+                if (jarvisModeRef.current && recognitionRef.current) {
+                    try { recognitionRef.current.stop(); } catch { }
+                }
+            };
+            audio.onended = () => {
+                audioPlayerRef.current = null;
+                isSpeakingRef.current = false;
+                setIsSpeaking(false);
+                if (jarvisModeRef.current && recognitionRef.current) {
+                    setTimeout(() => {
+                        if (jarvisModeRef.current && !isSpeakingRef.current) {
+                            try { recognitionRef.current.start(); } catch { }
+                        }
+                    }, 400);
+                }
+            };
+            audio.onerror = () => {
+                audioPlayerRef.current = null;
+                isSpeakingRef.current = false;
+                setIsSpeaking(false);
+            };
+            await audio.play();
+            return;
+        } catch (ttsErr) {
+            console.warn('Neural TTS unavailable, falling back to browser voice:', ttsErr.message);
+        }
+
+        // 2. Fallback to browser Web Speech API
+        if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+        const isHindiText = /[\u0900-\u097F]/.test(clean);
+        const locale = isHindiText ? 'hi-IN' : (LANG_TO_SPEECH_LOCALE[currentLang] || 'en-IN');
+        const utterance = new SpeechSynthesisUtterance(clean);
         utterance.lang = locale;
-        utterance.rate = 0.92;
+        utterance.rate = 0.95;
+        utterance.volume = 1.0;
+
         const voices = window.speechSynthesis.getVoices();
-        const match = voices.find((v) => v.lang.toLowerCase().includes(locale.split('-')[0]));
+        const langPrefix = locale.split('-')[0].toLowerCase();
+        const match =
+            voices.find((v) => v.lang.toLowerCase() === locale.toLowerCase()) ||
+            voices.find((v) => v.lang.toLowerCase().startsWith(langPrefix)) ||
+            voices[0];
         if (match) utterance.voice = match;
 
         utterance.onstart = () => {
             isSpeakingRef.current = true;
+            setIsSpeaking(true);
             if (jarvisModeRef.current && recognitionRef.current) {
-                try { recognitionRef.current.stop(); } catch {}
+                try { recognitionRef.current.stop(); } catch { }
             }
         };
         utterance.onend = () => {
             isSpeakingRef.current = false;
+            setIsSpeaking(false);
             if (jarvisModeRef.current && recognitionRef.current) {
                 setTimeout(() => {
                     if (jarvisModeRef.current && !isSpeakingRef.current) {
-                        try { recognitionRef.current.start(); } catch {}
+                        try { recognitionRef.current.start(); } catch { }
                     }
                 }, 400);
             }
         };
         utterance.onerror = () => {
             isSpeakingRef.current = false;
+            setIsSpeaking(false);
         };
 
+        window.speechSynthesis.resume();
         window.speechSynthesis.speak(utterance);
     };
 
@@ -768,13 +1154,19 @@ export default function AIAstrologer() {
 
     return (
         <div className="min-h-screen bg-[#faf8f5] text-stone-900 flex flex-col font-sans">
+            <style>{`
+                .sidebar-slidebar::-webkit-scrollbar { width: 7px; }
+                .sidebar-slidebar::-webkit-scrollbar-track { background: #fef3c7; border-radius: 999px; }
+                .sidebar-slidebar::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #b45309, #6b21a8); border-radius: 999px; }
+                .sidebar-slidebar::-webkit-scrollbar-thumb:hover { background: linear-gradient(180deg, #92400e, #581c87); }
+            `}</style>
             <Navigation />
 
             <div className="mt-[68px] sm:mt-[76px] pb-36 sm:pb-32 flex-1 flex max-w-7xl w-full mx-auto px-3 sm:px-5 py-5 gap-5 relative">
                 {/* LEFT SIDEBAR: Sessions + Live Lagna Chart + Saved Profiles */}
                 <aside
-                    className={`${sidebarOpen ? 'fixed inset-y-0 left-0 z-50 w-80 bg-white p-4 shadow-2xl overflow-y-auto' : 'hidden'
-                        } lg:flex lg:static lg:w-80 shrink-0 flex-col gap-4`}
+                    className={`sidebar-slidebar ${sidebarOpen ? 'fixed inset-y-0 left-0 z-50 w-80 bg-white p-4 shadow-2xl overflow-y-scroll' : 'hidden'
+                        } lg:flex lg:sticky lg:top-[84px] lg:self-start lg:max-h-[calc(100vh-210px)] lg:overflow-y-scroll lg:w-80 shrink-0 flex-col gap-4 pr-2 pb-4`}
                 >
                     {sidebarOpen && (
                         <div className="flex justify-between items-center lg:hidden pb-2 border-b border-stone-200">
@@ -785,18 +1177,126 @@ export default function AIAstrologer() {
                         </div>
                     )}
 
+                    {/* Royal Command Header Card (Inside Left Sidebar) */}
+                    <div className="shrink-0 rounded-3xl bg-gradient-to-br from-[#160d26] via-[#261245] to-[#140924] text-white p-4 border border-purple-800/70 shadow-lg space-y-3 relative overflow-hidden">
+                        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-amber-500/20 via-transparent to-transparent pointer-events-none" />
+                        <div className="flex items-center gap-3 relative z-10">
+                            {/* 100% Free Talking AI Astrologer Avatar */}
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    if (isSpeaking) {
+                                        stopAllSpeech();
+                                        setVoiceEnabled(false);
+                                    } else {
+                                        setVoiceEnabled(true);
+                                        const lastBotMsg = [...messages].reverse().find((m) => m.isBot && m.text);
+                                        if (lastBotMsg) speakText(lastBotMsg.text, true);
+                                    }
+                                }}
+                                title={voiceEnabled ? 'Acharya Voice Active (Click to Mute)' : 'Enable Talking Acharya Voice'}
+                                className="relative group cursor-pointer focus:outline-none shrink-0"
+                            >
+                                <div className={`absolute -inset-1 rounded-full bg-gradient-to-tr from-amber-300 via-orange-400 to-purple-500 transition-all duration-300 ${isSpeaking ? 'blur-md opacity-100 animate-ping' : 'blur-xs opacity-75 group-hover:opacity-100'
+                                    }`} />
+                                <div className={`relative w-14 h-14 rounded-full overflow-hidden border-2 shadow-lg transition-transform duration-300 ${isSpeaking ? 'border-amber-300 scale-105' : 'border-amber-200/80'
+                                    }`}>
+                                    <img
+                                        src="/images/acharya-avatar.png"
+                                        alt={astrologerName}
+                                        className={`w-full h-full object-cover transition-transform duration-200 ${isSpeaking ? 'scale-110' : 'scale-100'
+                                            }`}
+                                        onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                                    />
+                                    {isSpeaking && (
+                                        <div className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent py-1 flex items-end justify-center gap-0.5">
+                                            <span className="w-1 h-2 bg-amber-300 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+                                            <span className="w-1 h-3.5 bg-amber-400 rounded-full animate-bounce" style={{ animationDelay: '120ms' }} />
+                                            <span className="w-1 h-2.5 bg-orange-400 rounded-full animate-bounce" style={{ animationDelay: '240ms' }} />
+                                            <span className="w-1 h-3 bg-amber-300 rounded-full animate-bounce" style={{ animationDelay: '80ms' }} />
+                                        </div>
+                                    )}
+                                </div>
+                                <span className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full border-2 border-[#160d26] flex items-center justify-center text-[9px] ${isSpeaking ? 'bg-amber-400 text-black' : voiceEnabled ? 'bg-emerald-400 text-black' : 'bg-stone-500 text-white'
+                                    }`}>
+                                    {isSpeaking ? '🔊' : voiceEnabled ? '🎙' : '🔇'}
+                                </span>
+                            </button>
+                            <div className="min-w-0">
+                                <h1 className="font-serif font-black text-base leading-tight truncate">{astrologerName}</h1>
+                                <span className="inline-block mt-0.5 text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 px-2 py-0.5 rounded-full uppercase tracking-wider font-sans">
+                                    ● Live Vedic AI
+                                </span>
+                                <p className="text-[11px] text-purple-200/80 mt-0.5 leading-snug">
+                                    Swiss Ephemeris &bull; Silent Vedic RAG
+                                </p>
+                            </div>
+                        </div>
+
+                        {/* Sidebar Controls: JARVIS + Live Astrologer */}
+                        <div className="grid grid-cols-2 gap-2 relative z-15">
+                            <Link
+                                to="/astrologers"
+                                className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 font-black text-[18px] shadow-sm hover:scale-[1.02] transition"
+                            >
+                                <PhoneCall className="w-3.5 h-3.5" />
+                                <span>Live Talk</span>
+                            </Link>
+                        </div>
+
+                        {/* Language + Voice + Export Row */}
+                        <div className="flex items-center gap-1.5 relative z-10">
+                            <div className="flex-1 flex items-center gap-1.5 bg-white/10 border border-white/20 rounded-xl px-2.5 py-1.5 text-xs">
+                                <Globe className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                                <select
+                                    value={currentLang}
+                                    onChange={(e) => changeLanguage(e.target.value)}
+                                    className="w-full bg-transparent text-white font-bold outline-none cursor-pointer"
+                                >
+                                    {SUPPORTED_LANGUAGES.map((l) => (
+                                        <option key={l.code} value={l.code} className="text-slate-900">
+                                            {l.native}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setVoiceEnabled((v) => !v);
+                                    if (voiceEnabled && window.speechSynthesis) window.speechSynthesis.cancel();
+                                }}
+                                title={voiceEnabled ? 'Mute AI Voice' : 'Enable AI Voice'}
+                                className={`p-2 rounded-xl border transition cursor-pointer ${voiceEnabled
+                                    ? 'bg-amber-400 text-slate-950 border-amber-300'
+                                    : 'bg-white/10 text-white border-white/20 hover:bg-white/20'
+                                    }`}
+                            >
+                                {voiceEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleExportConsultation}
+                                title="Download Consultation Transcript"
+                                className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 transition cursor-pointer"
+                            >
+                                <Download className="w-3.5 h-3.5" />
+                            </button>
+                        </div>
+                    </div>
+
                     {/* New Consultation Button */}
                     <button
                         type="button"
                         onClick={handleNewSession}
-                        className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-[#1f1035] via-purple-800 to-indigo-800 hover:from-purple-800 hover:to-indigo-700 text-white font-bold text-sm shadow-md shadow-purple-900/15 flex items-center justify-center gap-2 cursor-pointer transition hover:scale-[1.01] active:scale-[0.99]"
+                        className="shrink-0 w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-[#1f1035] via-purple-800 to-indigo-800 hover:from-purple-800 hover:to-indigo-700 text-white font-bold text-sm shadow-md shadow-purple-900/15 flex items-center justify-center gap-2 cursor-pointer transition hover:scale-[1.01] active:scale-[0.99]"
                     >
                         <Plus className="w-4 h-4 text-amber-300" />
                         <span>New Consultation</span>
                     </button>
 
                     {/* Active Birth Chart Card + Inline Lagna Chart */}
-                    <div className="bg-white rounded-3xl border border-amber-200/80 overflow-hidden shadow-sm">
+                    <div className="shrink-0 bg-white rounded-3xl border border-amber-200/80 overflow-hidden shadow-sm">
                         <div className="bg-gradient-to-r from-amber-50 via-purple-50/60 to-amber-50 px-4 py-3 border-b border-amber-200/60 flex items-center justify-between">
                             <span className="text-xs font-black uppercase tracking-wider text-purple-950 flex items-center gap-1.5">
                                 <Compass className="w-3.5 h-3.5 text-amber-600" /> Active Birth Chart
@@ -870,11 +1370,11 @@ export default function AIAstrologer() {
                     </div>
 
                     {/* Recent Consultations History */}
-                    <div className="bg-white rounded-3xl border border-stone-200 p-4 shadow-xs flex-1 flex flex-col min-h-[180px]">
+                    <div className="shrink-0 bg-white rounded-3xl border border-stone-200 p-4 shadow-xs flex flex-col">
                         <div className="text-xs font-black uppercase tracking-wider text-stone-700 flex items-center gap-1.5 mb-3">
                             <History className="w-3.5 h-3.5 text-purple-600" /> Recent Consultations
                         </div>
-                        <div className="space-y-1.5 overflow-y-auto max-h-60">
+                        <div className="space-y-1.5">
                             {sessions.map((s) => (
                                 <div
                                     key={s.id}
@@ -907,102 +1407,27 @@ export default function AIAstrologer() {
 
                 {/* MAIN CHAT WORKSPACE */}
                 <section className="flex-1 flex flex-col bg-white rounded-3xl border border-stone-200/90 shadow-lg shadow-stone-200/50 overflow-x-clip min-h-[calc(100vh-140px)]">
-                    {/* Royal Command Header (Fixed/Sticky below Nav Bar) */}
-                    <header className="sticky top-[68px] sm:top-[76px] z-30 rounded-t-3xl bg-gradient-to-r from-[#160d26] via-[#261245] to-[#140924] text-white px-5 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3 border-b border-stone-600 overflow-hidden shadow-md">
-                        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-amber-500/15 via-transparent to-transparent pointer-events-none" />
-                        <div className="flex items-center gap-3.5 relative z-10">
+                    {/* Mobile-only Compact Header (Royal Command Header now lives in Left Sidebar on Desktop) */}
+                    <div className="lg:hidden sticky top-[68px] z-30 rounded-t-3xl bg-gradient-to-r from-[#160d26] via-[#261245] to-[#140924] text-white px-4 py-3 flex items-center justify-between gap-2 border-b border-purple-900/50 shadow-sm">
+                        <div className="flex items-center gap-2.5">
                             <button
                                 type="button"
                                 onClick={() => setSidebarOpen(true)}
-                                className="lg:hidden p-2 rounded-xl bg-white/10 hover:bg-white/20"
+                                className="p-2 rounded-xl bg-white/10 hover:bg-white/20"
                             >
                                 <Menu className="w-5 h-5" />
                             </button>
-                            <div className="relative">
-                                <div className="absolute -inset-0.5 rounded-full bg-gradient-to-tr from-amber-400 to-purple-500 blur-xs opacity-75" />
-                                <div className="relative w-11 h-11 rounded-full bg-gradient-to-tr from-amber-400 via-orange-500 to-purple-600 flex items-center justify-center text-xl shadow-md border border-amber-200/80">
-                                    🕉️
-                                </div>
-                            </div>
-                            <div>
-                                <h1 className="font-serif font-black text-lg sm:text-xl leading-tight flex items-center gap-2">
-                                    <span>{astrologerName}</span>
-                                    <span className="text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 px-2.5 py-0.5 rounded-full uppercase tracking-wider font-sans">
-                                        ● Live Vedic AI
-                                    </span>
-                                </h1>
-                                <p className="text-xs text-purple-200/80 mt-0.5">
-                                    Swiss Ephemeris Kundali &bull; Dasha Timing &bull; Authentic Vedic Remedies
-                                </p>
-                            </div>
+                            <span className="font-serif font-black text-base">{astrologerName}</span>
+                            <span className="text-[10px] bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-full">● AI</span>
                         </div>
-
-                        <div className="flex items-center gap-2 relative z-10">
-                            {/* Vedic JARVIS Hands-Free Mode Button */}
-                            <button
-                                type="button"
-                                onClick={toggleJarvisMode}
-                                title='Hands-Free Voice Mode — say "Hey Guruji" or speak your question directly'
-                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold text-xs border transition cursor-pointer ${
-                                    jarvisMode
-                                        ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-400 shadow-md shadow-rose-500/30 animate-pulse'
-                                        : 'bg-white/10 hover:bg-white/20 text-amber-200 border-amber-300/40'
-                                }`}
-                            >
-                                {jarvisMode ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
-                                <span>{jarvisMode ? 'Stop JARVIS' : 'Vedic JARVIS'}</span>
-                            </button>
-
-                            <Link
-                                to="/astrologers"
-                                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 font-black text-xs shadow-sm hover:scale-105 transition"
-                            >
-                                <PhoneCall className="w-3.5 h-3.5" />
-                                <span>Live Astrologer</span>
-                            </Link>
-                            {/* Language Selector */}
-                            <div className="flex items-center gap-1.5 bg-white/10 border border-white/20 rounded-xl px-2.5 py-1.5 text-xs">
-                                <Globe className="w-3.5 h-3.5 text-amber-300" />
-                                <select
-                                    value={currentLang}
-                                    onChange={(e) => changeLanguage(e.target.value)}
-                                    className="bg-transparent text-white font-bold outline-none cursor-pointer"
-                                >
-                                    {SUPPORTED_LANGUAGES.map((l) => (
-                                        <option key={l.code} value={l.code} className="text-slate-900">
-                                            {l.native}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-
-                            {/* Voice Toggle */}
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setVoiceEnabled((v) => !v);
-                                    if (voiceEnabled && window.speechSynthesis) window.speechSynthesis.cancel();
-                                }}
-                                title={voiceEnabled ? 'Mute AI Voice' : 'Enable AI Voice'}
-                                className={`p-2 rounded-xl border transition cursor-pointer ${voiceEnabled
-                                    ? 'bg-amber-400 text-slate-950 border-amber-300'
-                                    : 'bg-white/10 text-white border-white/20 hover:bg-white/20'
-                                    }`}
-                            >
-                                {voiceEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
-                            </button>
-
-                            {/* Export Report */}
-                            <button
-                                type="button"
-                                onClick={handleExportConsultation}
-                                title="Download Consultation Transcript"
-                                className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 transition cursor-pointer"
-                            >
-                                <Download className="w-4 h-4" />
-                            </button>
-                        </div>
-                    </header>
+                        <button
+                            type="button"
+                            onClick={() => setSidebarOpen(true)}
+                            className="text-xs font-bold text-amber-300 px-2.5 py-1 rounded-lg bg-white/10"
+                        >
+                            Controls
+                        </button>
+                    </div>
 
                     {/* Vedic JARVIS Live Listening Bar */}
                     {jarvisMode && (
@@ -1042,24 +1467,50 @@ export default function AIAstrologer() {
 
                                     <div className={`max-w-[85%] sm:max-w-[78%] space-y-2.5 ${msg.isBot ? '' : 'items-end flex flex-col'}`}>
                                         <div
-                                            className={`rounded-2xl px-4 py-3 shadow-2xs ${msg.isBot
-                                                ? 'bg-white border border-stone-200 text-stone-800'
-                                                : 'bg-gradient-to-r from-purple-700 to-indigo-700 text-white'
+                                            className={`rounded-2xl px-5 py-3.5 shadow-sm ${msg.isBot
+                                                ? 'bg-gradient-to-br from-[#fffdf9] to-[#fff8eb] border border-amber-200/90 border-l-4 border-l-amber-500 text-stone-800'
+                                                : 'bg-gradient-to-r from-[#2e1065] to-[#4c1d95] text-white'
                                                 }`}
                                         >
                                             {msg.isBot ? (
-                                                msg.textHtml ? (
-                                                    <div
-                                                        className="prose prose-sm max-w-none text-stone-800 leading-relaxed"
-                                                        dangerouslySetInnerHTML={{ __html: msg.textHtml }}
-                                                    />
-                                                ) : msg.isFresh && isLastBot ? (
-                                                    <TypewriterStream text={msg.text} stopFlagRef={stopGenerationRef} />
-                                                ) : (
-                                                    <p className="text-sm sm:text-[15px] leading-relaxed whitespace-pre-wrap">{msg.text}</p>
-                                                )
+                                                <div className="space-y-2.5 text-sm sm:text-[15px] leading-relaxed">
+                                                    {String(msg.text || msg.textHtml?.replace(/<[^>]+>/g, '\n') || '')
+                                                        .replace(/#{1,4}\s*/g, '')
+                                                        .replace(/\s+-\s+(?=\*\*)/g, '\n• ')
+                                                        .split(/\n{2,}|\n(?=\s*[-*•]\s)|\n(?=\s*\d+\.\s)/)
+                                                        .map((p) => p.trim())
+                                                        .filter(Boolean)
+                                                        .map((para, pIdx) => (
+                                                            <p
+                                                                key={pIdx}
+                                                                className="whitespace-pre-line"
+                                                                dangerouslySetInnerHTML={{
+                                                                    __html: para
+                                                                        .replace(/&/g, '&amp;')
+                                                                        .replace(/</g, '&lt;')
+                                                                        .replace(/>/g, '&gt;')
+                                                                        .replace(/\*\*([^*]+)\*\*/g, '<strong class="text-amber-950 font-bold">$1</strong>')
+                                                                }}
+                                                            />
+                                                        ))}
+                                                </div>
                                             ) : (
                                                 <p className="text-sm sm:text-[15px] whitespace-pre-wrap">{msg.text}</p>
+                                            )}
+
+                                            {/* Inline North Indian Lagna Chart SVG when user asks for chart/kundali */}
+                                            {msg.isBot && !msg.isWelcome && idx > 0 && CHART_REQUEST_REGEX.test(messages[idx - 1]?.text || '') && (
+                                                <InlineNorthIndianChart realChartData={realChartData} />
+                                            )}
+
+                                            {/* Inline 3x3 Lo Shu Grid when user asks about Numerology */}
+                                            {msg.isBot && !msg.isWelcome && idx > 0 && LOSHU_REQUEST_REGEX.test(messages[idx - 1]?.text || '') && (
+                                                <InlineLoShuGrid dob={selectedHoroscope?.dob} />
+                                            )}
+
+                                            {/* Inline 5-Layer Vimshottari Dasha Bar when user asks about Dasha */}
+                                            {msg.isBot && !msg.isWelcome && idx > 0 && DASHA_REQUEST_REGEX.test(messages[idx - 1]?.text || '') && (
+                                                <InlineFiveLayerDashaBar dob={selectedHoroscope?.dob} realChartData={realChartData} />
                                             )}
 
                                             {/* Multi-Perspective Accordions */}
@@ -1096,6 +1547,14 @@ export default function AIAstrologer() {
                                             <div className="flex flex-wrap items-center gap-2 text-[11px] text-stone-500 px-1">
                                                 <button
                                                     type="button"
+                                                    onClick={() => isSpeaking ? stopAllSpeech() : speakText(msg.text, true)}
+                                                    className="inline-flex items-center gap-1 text-purple-700 hover:text-purple-900 font-semibold cursor-pointer"
+                                                >
+                                                    <Volume2 className="w-3 h-3" />
+                                                    <span>{isSpeaking ? 'Stop' : 'Listen'}</span>
+                                                </button>
+                                                <button
+                                                    type="button"
                                                     onClick={() => handleCopy(msg.id, msg.text)}
                                                     className="inline-flex items-center gap-1 hover:text-purple-700 cursor-pointer"
                                                 >
@@ -1113,6 +1572,31 @@ export default function AIAstrologer() {
                                                     </button>
                                                 )}
                                                 <span className="text-stone-300">|</span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleChatFeedback(msg.id, 'up', msg.text, idx > 0 ? messages[idx - 1]?.text : '')}
+                                                    title="Helpful answer"
+                                                    className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md transition cursor-pointer ${feedbackMap[msg.id] === 'up'
+                                                        ? 'bg-emerald-100 text-emerald-800 font-bold'
+                                                        : 'hover:bg-stone-100 text-stone-500'
+                                                        }`}
+                                                >
+                                                    👍
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleChatFeedback(msg.id, 'down', msg.text, idx > 0 ? messages[idx - 1]?.text : '')}
+                                                    title="Needs improvement"
+                                                    className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md transition cursor-pointer ${feedbackMap[msg.id] === 'down'
+                                                        ? 'bg-rose-100 text-rose-800 font-bold'
+                                                        : 'hover:bg-stone-100 text-stone-500'
+                                                        }`}
+                                                >
+                                                    👎
+                                                </button>
+                                                {feedbackMap[msg.id] && (
+                                                    <span className="text-[10px] text-emerald-700 font-semibold">Saved</span>
+                                                )}
                                                 <Link to="/japa-mala" className="text-amber-700 hover:underline font-semibold">
                                                     📿 Japa Mala
                                                 </Link>
@@ -1235,11 +1719,11 @@ export default function AIAstrologer() {
                 </section>
             </div>
 
-            {/* Fixed Bottom Predefined Questions Dock */}
-            <div className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-stone-600 shadow-[0_-8px_30px_rgba(15,23,42,0.08)]">
-                <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 space-y-2">
+            {/* Fixed Bottom Predefined Questions Dock (Redesigned Royal Ivory & Gold) */}
+            <div className="fixed bottom-0 left-0 right-0 z-40 bg-[#fffdf9]/95 backdrop-blur-md border-t border-amber-200 shadow-[0_-6px_24px_rgba(124,45,18,0.08)]">
+                <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2 space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
                             {TOPIC_QUESTIONS.map((topic) => (
                                 <button
                                     key={topic.id}
@@ -1248,9 +1732,9 @@ export default function AIAstrologer() {
                                         setSelectedTopic(topic.id);
                                         setShowPresetQuestions(true);
                                     }}
-                                    className={`px-3 py-1 rounded-full text-[16px] font-bold whitespace-nowrap border transition cursor-pointer ${selectedTopic === topic.id
-                                        ? 'bg-purple-700 text-white border-purple-700 shadow-2xs'
-                                        : 'bg-stone-50 text-stone-900 border-stone-200 hover:bg-purple-50'
+                                    className={`px-3 py-1 rounded-full text-xs sm:text-[13px] font-bold whitespace-nowrap border transition cursor-pointer ${selectedTopic === topic.id
+                                        ? 'bg-gradient-to-r from-[#2e1065] to-[#4c1d95] text-amber-200 border-amber-400/60 shadow-sm'
+                                        : 'bg-white text-stone-700 border-stone-200 hover:bg-amber-50 hover:border-amber-300'
                                         }`}
                                 >
                                     {topic.label}
@@ -1260,21 +1744,42 @@ export default function AIAstrologer() {
                         <button
                             type="button"
                             onClick={() => setShowPresetQuestions((prev) => !prev)}
-                            className="text-[16px] font-bold text-purple-700 hover:text-purple-900 whitespace-nowrap cursor-pointer shrink-0 px-2 py-1 rounded-lg bg-purple-50 border border-purple-200"
+                            className="text-xs font-bold text-amber-900 hover:text-amber-950 whitespace-nowrap cursor-pointer shrink-0 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-300"
                         >
                             {showPresetQuestions ? 'Hide ▼' : 'Questions ▲'}
                         </button>
                     </div>
 
+                    {showPresetQuestions && selectedTopic === 'love' && (
+                        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+                            {LOVE_ROMANCE_SUBCATEGORIES.map((sub) => (
+                                <button
+                                    key={sub.id}
+                                    type="button"
+                                    onClick={() => setSelectedLoveSub(sub.id)}
+                                    className={`text-[11px] px-2.5 py-0.5 rounded-full font-bold whitespace-nowrap border transition cursor-pointer shrink-0 ${selectedLoveSub === sub.id
+                                        ? 'bg-rose-600 text-white border-rose-600 shadow-2xs'
+                                        : 'bg-rose-50 text-rose-900 border-rose-200 hover:bg-rose-100'
+                                        }`}
+                                >
+                                    {sub.label}
+                                </button>
+                            ))}
+                        </div>
+                    )}
+
                     {showPresetQuestions && (
-                        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                            {(TOPIC_QUESTIONS.find((t) => t.id === selectedTopic)?.questions || []).map((q, i) => (
+                        <div className="flex items-center gap-2 overflow-x-auto pb-0.5 no-scrollbar">
+                            {(selectedTopic === 'love'
+                                ? (LOVE_ROMANCE_SUBCATEGORIES.find((s) => s.id === selectedLoveSub)?.questions || [])
+                                : (TOPIC_QUESTIONS.find((t) => t.id === selectedTopic)?.questions || [])
+                            ).map((q, i) => (
                                 <button
                                     key={i}
                                     type="button"
                                     disabled={isGenerating}
                                     onClick={() => handleSendMessage(q)}
-                                    className="text-[14px] px-3 py-1.5 rounded-full bg-lime-300 hover:bg-purple-100 text-stone-900 hover:text-purple-950 border border-purple-600 font-medium transition shadow-2xs cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
+                                    className="text-xs sm:text-[13px] px-3.5 py-1.5 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-300 font-semibold transition shadow-2xs cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
                                 >
                                     ✨ {q}
                                 </button>

@@ -47,6 +47,26 @@ const AstrologerManagement = () => {
     }
   };
 
+  const handleResetDeviceLock = async (astrologer) => {
+    if (!window.confirm(`Reset device lock & force logout for "${astrologer.name}"? They will be able to log in from a new device.`)) return;
+    try {
+      const apiBase = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/+$/, '');
+      const token = localStorage.getItem('token');
+      const res = await fetch(`${apiBase}/admin/astrologers/${astrologer._id}/reset-device`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await res.json();
+      if (res.ok) {
+        alert(`✅ Device lock reset for ${astrologer.name}`);
+      } else {
+        alert(data.message || 'Failed to reset device lock');
+      }
+    } catch (err) {
+      alert('Error resetting device lock: ' + err.message);
+    }
+  };
+
   const handleDeleteAstrologer = async (id) => {
     try {
       await adminAPI.deleteAstrologer(id);
@@ -223,6 +243,13 @@ const AstrologerManagement = () => {
                             >
                               <Edit className="h-4 w-4" />
                             </Link>
+                            <button
+                              onClick={() => handleResetDeviceLock(astrologer)}
+                              title="Reset Device Lock / Force Logout"
+                              className="px-2 py-1 rounded-md bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 transition-colors cursor-pointer text-[11px] font-bold whitespace-nowrap"
+                            >
+                              🔓 Reset Device
+                            </button>
                             <button
                               onClick={() => {
                                 setSelectedAstrologer(astrologer);

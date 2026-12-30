@@ -73,12 +73,17 @@ export default function YantraPage() {
                 name: params.get('name') || routeBirthData?.name || parsedForm?.name || bdLocal.name || user?.name || 'Native',
                 date: cleanDate,
                 time: params.get('time') || routeBirthData?.time || routeBirthData?.tob || parsedForm?.time || bdLocal.birth_time || bdLocal.time || user?.timeOfBirth || '12:00',
+                place: params.get('place') || routeBirthData?.place || routeBirthData?.placeOfBirth || parsedForm?.place || parsedForm?.city || bdLocal.place || bdLocal.place_of_birth || 'India',
                 lat: Number(params.get('lat') || routeBirthData?.lat || parsedForm?.lat || bdLocal.lat || 28.6139),
                 lon: Number(params.get('lon') || routeBirthData?.lon || parsedForm?.lon || bdLocal.lon || 77.2090),
                 tz_offset: Number(params.get('tz') || routeBirthData?.tz || parsedForm?.tz || bdLocal.tz_offset || 5.5)
             };
 
-            if ((!parsed || !parsed.charts) && uData.date) {
+            const cachedDate = String(bdLocal.birth_date || bdLocal.date || '').slice(0, 10);
+            const cachedName = String(bdLocal.name || '').trim().toLowerCase();
+            const needsRefetch = !parsed || !parsed.charts || (uData.date && cachedDate && cachedDate !== uData.date) || (uData.name && cachedName && cachedName !== uData.name.trim().toLowerCase());
+
+            if (needsRefetch && uData.date) {
                 const reportEndpoints = [
                     `${PYTHON_ASTRO_URL}/api/report/data`,
                     'https://pinak-bdvt.onrender.com/api/report/data'
@@ -241,7 +246,7 @@ export default function YantraPage() {
                         </p>
                     </div>
                 ) : (
-                    <EncyclopediaRemediesViewer key={refreshKey} />
+                    <EncyclopediaRemediesViewer key={refreshKey} userData={userData} />
                 )}
             </main>
         </div>

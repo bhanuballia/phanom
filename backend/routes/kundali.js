@@ -34,6 +34,9 @@ router.post('/generate-40-page-pdf', kundaliController.generate40PagePDF);
 // Generate 25-Page Hybrid Dhan Yog Report (Swiss Ephemeris + Gemini Flash)
 router.post('/generate-dhanyog-report', kundaliController.generateDhanYogReport);
 
+// Generate Hybrid AI Matchmaking Synthesis (Swiss Ephemeris + Gemini Flash)
+router.post('/generate-matchmaking-ai', kundaliController.generateMatchmakingAI);
+
 // Generate 25-Page Hybrid Remedies Report (Encyclopedia of Remedies + Gemini Flash)
 router.post('/generate-remedies-report', kundaliController.generateRemedies25PageReport);
 

@@ -5,6 +5,7 @@ const { protect } = require('../middleware/auth');
 
 // Get AI chatbot response (public route)
 router.post('/chat', chatbotController.getChatbotResponse);
+router.post('/feedback', chatbotController.submitChatFeedback);
 
 // Get popular questions (public route)
 router.get('/popular-questions', chatbotController.getPopularQuestions);

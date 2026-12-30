@@ -75,8 +75,24 @@ const LiveStream = () => {
   const [hasAcceptedGuidelines, setHasAcceptedGuidelines] = useState(false);
   const [showGuidelinesModal, setShowGuidelinesModal] = useState(false);
   const [isPrivateMode, setIsPrivateMode] = useState(false);
+  const [privateMsgPrice, setPrivateMsgPrice] = useState(15);
+  const [isSendingPrivateMsg, setIsSendingPrivateMsg] = useState(false);
+  const [showPrivateFeeModal, setShowPrivateFeeModal] = useState(false);
   const [astrologerRequest, setAstrologerRequest] = useState(null); // { astrologerName, actionType: 'follow' | 'dakshina', amount, questionText }
-  const PRIVATE_CALL_FEE = 99;
+  const PRIVATE_CALL_PLANS = [
+    { minutes: 5, fee: 101, label: '5 Minutes' },
+    { minutes: 10, fee: 201, label: '10 Minutes' },
+    { minutes: 15, fee: 401, label: '15 Minutes' },
+  ];
+  const PRIVATE_CALL_FEE = 101;
+  const [showPrivateCallMenu, setShowPrivateCallMenu] = useState(false);
+  const [isExtendingPrivateCall, setIsExtendingPrivateCall] = useState(false);
+  const [showContinuePrompt, setShowContinuePrompt] = useState(false);
+  const [isExtendingPayment, setIsExtendingPayment] = useState(false);
+  const continuePromptShownRef = useRef(false);
+  const [selectedPrivatePlan, setSelectedPrivatePlan] = useState(PRIVATE_CALL_PLANS[0]);
+  const selectedPrivatePlanRef = useRef(PRIVATE_CALL_PLANS[0]);
+  const [privateCallSecondsLeft, setPrivateCallSecondsLeft] = useState(0);
   const [privateCallState, setPrivateCallState] = useState('idle'); // 'idle' | 'requesting' | 'active'
   const [publicInPrivateCall, setPublicInPrivateCall] = useState(false);
   const privateAudioTrackRef = useRef(null);
@@ -129,7 +145,7 @@ const LiveStream = () => {
         const res = await authAPI.getAstrologers();
         const all = res.data?.astrologers || [];
         setLiveAstrologers(all.filter(a => a.isLive));
-      } catch {}
+      } catch { }
     }, 15000);
     return () => clearInterval(pollLive);
   }, [astrologerId]);
@@ -208,6 +224,10 @@ const LiveStream = () => {
       setSlowModeConfig({ enabled: Boolean(cfg?.enabled), seconds: Number(cfg?.seconds) || 20 });
     });
 
+    newSocket.on('stream-private-msg-price', (data) => {
+      setPrivateMsgPrice(Math.max(15, Math.floor(Number(data?.price) || 15)));
+    });
+
     newSocket.on('stream-user-moderated', ({ action }) => {
       if (action === 'mute') {
         setIsChatDisabled(true);
@@ -239,7 +259,7 @@ const LiveStream = () => {
           setWalletBalance(res.data.balance);
           currentBalanceRef.current = res.data.balance;
         }
-        await client.leave().catch(() => {});
+        await client.leave().catch(() => { });
         const tokenRes = await authAPI.getAgoraToken(privateChannel, 'publisher', 0);
         await client.setClientRole('host');
         await client.join(tokenRes.data.appId, privateChannel, tokenRes.data.token, null);
@@ -544,39 +564,120 @@ const LiveStream = () => {
     window.speechSynthesis.speak(utter);
   };
 
-  const handleRequestPrivateCall = () => {
+  const handleOpenPrivateCallMenu = () => {
     if (!isAuthenticated) {
       alert('Please log in to request a Private 1-on-1 Call.');
       navigate('/login', { state: { from: `/live/${astrologerId}` } });
       return;
     }
-    if (currentBalanceRef.current < PRIVATE_CALL_FEE) {
-      alert(`Insufficient Wallet Balance (₹${currentBalanceRef.current}). You need ₹${PRIVATE_CALL_FEE} for a Private 1-on-1 Call.`);
+    if (!socket || privateCallState !== 'idle') return;
+    setShowPrivateCallMenu(true);
+  };
+
+  const handleRequestPrivateCall = (plan = selectedPrivatePlan) => {
+    if (!isAuthenticated) {
+      alert('Please log in to request a Private 1-on-1 Call.');
+      navigate('/login', { state: { from: `/live/${astrologerId}` } });
+      return;
+    }
+    if (currentBalanceRef.current < plan.fee) {
+      alert(`Insufficient Wallet Balance (₹${currentBalanceRef.current}). You need ₹${plan.fee} for a ${plan.label} Private 1-on-1 Call.`);
       navigate('/dashboard#wallet');
       return;
     }
     if (!socket || privateCallState !== 'idle') return;
+    selectedPrivatePlanRef.current = plan;
+    setSelectedPrivatePlan(plan);
+    setShowPrivateCallMenu(false);
     setPrivateCallState('requesting');
     socket.emit('stream-private-call-request', {
       astrologerId,
       userName: user?.name || 'Audience Member',
-      fee: PRIVATE_CALL_FEE,
+      fee: plan.fee,
+      durationMinutes: plan.minutes,
       birthDetails: getUserBirthDetails(),
     });
   };
 
-  const handleEndPrivateCall = async () => {
+  const handleExtendPrivateCall = async (plan = selectedPrivatePlan) => {
+    if (isExtendingPayment) return;
+    if (currentBalanceRef.current < plan.fee) {
+      alert(`Insufficient Wallet Balance (₹${currentBalanceRef.current}). You need ₹${plan.fee} to extend for ${plan.label}.`);
+      return;
+    }
+    setIsExtendingPayment(true);
+    try {
+      const res = await walletAPI.deduct({
+        amount: plan.fee,
+        description: `Extend Private 1-on-1 Call (${plan.label} - ₹${plan.fee})`,
+      });
+      if (!res.data?.success) {
+        alert(res.data?.message || 'Unable to deduct extension fee. Please try again.');
+        return;
+      }
+      setWalletBalance(res.data.balance);
+      currentBalanceRef.current = res.data.balance;
+      setPrivateCallSecondsLeft((prev) => prev + plan.minutes * 60);
+      continuePromptShownRef.current = false;
+      setShowPrivateCallMenu(false);
+      setIsExtendingPrivateCall(false);
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to process extension fee.');
+    } finally {
+      setIsExtendingPayment(false);
+    }
+  };
+
+  const handleEndPrivateCall = async (autoEnded = false) => {
     if (privateAudioTrackRef.current) {
       privateAudioTrackRef.current.close();
       privateAudioTrackRef.current = null;
     }
-    await client.leave().catch(() => {});
+    await client.leave().catch(() => { });
     setPrivateCallState('idle');
+    setPrivateCallSecondsLeft(0);
+    setShowContinuePrompt(false);
+    setShowPrivateCallMenu(false);
+    setIsExtendingPrivateCall(false);
+    continuePromptShownRef.current = false;
+    setIsPrivateMode(false);
     if (socket) {
       socket.emit('stream-private-call-end', { astrologerId });
     }
     await joinStream(true, true);
+    if (autoEnded) {
+      alert('Your Private 1-on-1 Call time has ended. You have been redirected back to the Public Live Chat.');
+    }
   };
+
+  // Auto-disconnect countdown timer for active Private 1-on-1 Call (with 1-minute continue prompt)
+  useEffect(() => {
+    if (privateCallState !== 'active') {
+      setPrivateCallSecondsLeft(0);
+      setShowContinuePrompt(false);
+      continuePromptShownRef.current = false;
+      return;
+    }
+    const totalSecs = (selectedPrivatePlanRef.current?.minutes || 5) * 60;
+    setPrivateCallSecondsLeft(totalSecs);
+    continuePromptShownRef.current = false;
+    const interval = setInterval(() => {
+      setPrivateCallSecondsLeft((prev) => {
+        const next = prev - 1;
+        if (next === 60 && !continuePromptShownRef.current) {
+          continuePromptShownRef.current = true;
+          setShowContinuePrompt(true);
+        }
+        if (next <= 0) {
+          clearInterval(interval);
+          handleEndPrivateCall(true);
+          return 0;
+        }
+        return next;
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [privateCallState]);
 
   const handleFollowAstrologer = async (autoSendPending = false) => {
     if (!isAuthenticated) {
@@ -687,13 +788,44 @@ const LiveStream = () => {
     setNewMessage('');
   };
 
-  const handleSendMessage = () => {
+  const handleSendMessage = async () => {
     const trimmed = newMessage.trim();
-    if (!trimmed || !socket || isChatDisabled) return;
+    if (!trimmed || !socket || isChatDisabled || isSendingPrivateMsg) return;
 
     if (slowModeConfig.enabled && slowCooldownLeft > 0) {
       alert(`Slow Mode is ON. Please wait ${slowCooldownLeft}s before sending another message.`);
       return;
+    }
+
+    // Charge per-message fee (min ₹15, or higher if set by astrologer) for Private messages
+    if (isPrivateMode) {
+      if (!isAuthenticated) {
+        alert('Please login to send a private message to the astrologer.');
+        return;
+      }
+      const fee = Math.max(15, Number(privateMsgPrice) || 15);
+      if (currentBalanceRef.current < fee) {
+        alert(`Insufficient wallet balance (₹${currentBalanceRef.current}). Private message costs ₹${fee}/msg. Please recharge your wallet.`);
+        return;
+      }
+      setIsSendingPrivateMsg(true);
+      try {
+        const res = await walletAPI.deduct({
+          amount: fee,
+          description: `Private Live Chat Message to ${astrologer?.name || 'Astrologer'} (₹${fee})`,
+        });
+        if (!res.data?.success) {
+          alert(res.data?.message || 'Unable to deduct private message fee. Please try again.');
+          return;
+        }
+        setWalletBalance(res.data.balance);
+        currentBalanceRef.current = res.data.balance;
+      } catch (err) {
+        alert(err.response?.data?.message || 'Failed to process private message fee.');
+        return;
+      } finally {
+        setIsSendingPrivateMsg(false);
+      }
     }
 
     // Users can send casual chat & questions freely; the astrologer decides when to click "Ask to Follow" or "Request Dakshina"
@@ -820,11 +952,14 @@ const LiveStream = () => {
         {privateCallState === 'active' && (
           <div className="absolute top-16 left-1/2 -translate-x-1/2 z-40 bg-purple-700/95 border border-purple-300 text-white px-4 py-2 rounded-full shadow-2xl flex items-center gap-3 text-xs font-bold">
             <span className="flex items-center gap-1.5">
-              <Lock className="w-3.5 h-3.5 text-amber-300" /> Private 1-on-1 Audio Active (Only you &amp; {astrologer.name} can hear)
+              <Lock className="w-3.5 h-3.5 text-amber-300" /> Private 1-on-1 Audio Active
+            </span>
+            <span className="px-2.5 py-0.5 rounded-full bg-black/40 border border-amber-400/50 text-amber-300 font-mono font-extrabold">
+              ⏱ {formatSessionTime(privateCallSecondsLeft)}
             </span>
             <button
               type="button"
-              onClick={handleEndPrivateCall}
+              onClick={() => handleEndPrivateCall(false)}
               className="px-3 py-1 rounded-full bg-red-600 hover:bg-red-500 text-white font-extrabold cursor-pointer"
             >
               End Private Call
@@ -953,15 +1088,14 @@ const LiveStream = () => {
                 return (
                   <div
                     key={idx}
-                    className={`inline-block max-w-full rounded-2xl px-3.5 py-1.5 text-sm backdrop-blur-md border shadow-sm ${
-                      isGiftMsg
-                        ? 'bg-amber-500/85 border-amber-300 text-slate-950 font-bold'
-                        : isPriv
+                    className={`inline-block max-w-full rounded-2xl px-3.5 py-1.5 text-sm backdrop-blur-md border shadow-sm ${isGiftMsg
+                      ? 'bg-amber-500/85 border-amber-300 text-slate-950 font-bold'
+                      : isPriv
                         ? 'bg-purple-950/85 border-purple-400/70 text-purple-100'
                         : isPriorityQ
-                        ? 'bg-amber-950/75 border-amber-400/70 text-amber-100'
-                        : 'bg-black/50 border-white/10 text-white'
-                    }`}
+                          ? 'bg-amber-950/75 border-amber-400/70 text-amber-100'
+                          : 'bg-black/50 border-white/10 text-white'
+                      }`}
                   >
                     {isPriv && (
                       <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider bg-purple-500/40 text-purple-200 px-1.5 py-0.5 rounded mr-1.5">
@@ -1014,21 +1148,20 @@ const LiveStream = () => {
 
               <button
                 type="button"
-                onClick={handleRequestPrivateCall}
+                onClick={handleOpenPrivateCallMenu}
                 disabled={privateCallState !== 'idle' || publicInPrivateCall}
-                className={`px-3.5 py-2 rounded-full font-bold text-xs shadow-lg flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50 ${
-                  privateCallState === 'active'
-                    ? 'bg-purple-600 text-white'
-                    : 'bg-purple-600/90 hover:bg-purple-500 text-white border border-purple-300/50'
-                }`}
+                className={`px-3.5 py-2 rounded-full font-bold text-xs shadow-lg flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50 ${privateCallState === 'active'
+                  ? 'bg-purple-600 text-white'
+                  : 'bg-purple-600/90 hover:bg-purple-500 text-white border border-purple-300/50'
+                  }`}
                 title="Request a Private 1-on-1 Audio Consultation (only you & astrologer can hear)"
               >
                 <Lock className="w-3.5 h-3.5" />
                 {privateCallState === 'requesting'
                   ? 'Waiting for Astrologer...'
                   : privateCallState === 'active'
-                  ? 'In Private 1-on-1'
-                  : `Private 1-on-1 (₹${PRIVATE_CALL_FEE})`}
+                    ? 'In Private 1-on-1'
+                    : `Private 1-on-1 (₹${PRIVATE_CALL_FEE})`}
               </button>
 
               <button
@@ -1097,11 +1230,10 @@ const LiveStream = () => {
                     key={topic}
                     type="button"
                     onClick={() => setSelectedInlineTopic(topic)}
-                    className={`shrink-0 px-3 py-1 rounded-full text-[11px] font-bold backdrop-blur-md border transition cursor-pointer ${
-                      isSelected
-                        ? 'bg-amber-500 text-slate-950 border-amber-300 shadow-md'
-                        : 'bg-black/55 text-slate-200 border-white/15 hover:bg-white/15'
-                    }`}
+                    className={`shrink-0 px-3 py-1 rounded-full text-[11px] font-bold backdrop-blur-md border transition cursor-pointer ${isSelected
+                      ? 'bg-amber-500 text-slate-950 border-amber-300 shadow-md'
+                      : 'bg-black/55 text-slate-200 border-white/15 hover:bg-white/15'
+                      }`}
                   >
                     {topic}
                   </button>
@@ -1138,16 +1270,21 @@ const LiveStream = () => {
             </button>
             <button
               type="button"
-              onClick={() => setIsPrivateMode(prev => !prev)}
+              onClick={() => {
+                if (isPrivateMode) {
+                  setIsPrivateMode(false);
+                } else {
+                  setShowPrivateFeeModal(true);
+                }
+              }}
               disabled={!astrologer?.isLive || isChatDisabled}
-              className={`h-10 px-3 rounded-full border text-xs font-bold flex items-center gap-1 backdrop-blur-md shrink-0 transition cursor-pointer disabled:opacity-40 ${
-                isPrivateMode
-                  ? 'bg-purple-600/90 border-purple-300 text-white shadow-md'
-                  : 'bg-black/50 border-white/15 text-slate-200 hover:bg-black/70'
-              }`}
-              title={isPrivateMode ? 'Private Question ON — Only the astrologer can see your message & reply' : 'Switch to Private Question (only visible to astrologer)'}
+              className={`h-10 px-3 rounded-full border text-xs font-bold flex items-center gap-1 backdrop-blur-md shrink-0 transition cursor-pointer disabled:opacity-40 ${isPrivateMode
+                ? 'bg-purple-600/90 border-purple-300 text-white shadow-md'
+                : 'bg-black/50 border-white/15 text-slate-200 hover:bg-black/70'
+                }`}
+              title={isPrivateMode ? `Private Question ON — ₹${privateMsgPrice}/msg (Only the astrologer sees your message & reply)` : `Switch to Private Question (₹${privateMsgPrice}/msg, only visible to astrologer)`}
             >
-              {isPrivateMode ? <><Lock className="w-3.5 h-3.5" /> Private</> : <><Globe className="w-3.5 h-3.5" /> Public</>}
+              {isPrivateMode ? <><Lock className="w-3.5 h-3.5" /> Private ₹{privateMsgPrice}</> : <><Globe className="w-3.5 h-3.5" /> Public</>}
             </button>
             <input
               type="text"
@@ -1159,8 +1296,8 @@ const LiveStream = () => {
                 isChatDisabled
                   ? 'Chat disabled due to policy violations.'
                   : isPrivateMode
-                  ? 'Ask a private question (only astrologer sees this)...'
-                  : 'Ask your question or type a message...'
+                    ? 'Ask a private question (only astrologer sees this)...'
+                    : 'Ask your question or type a message...'
               }
               className="flex-1 bg-white/15 backdrop-blur-md border border-white/20 rounded-full px-4 py-2.5 text-white text-sm focus:outline-none focus:border-amber-400 placeholder-slate-200/80 disabled:opacity-50"
             />
@@ -1177,6 +1314,197 @@ const LiveStream = () => {
           </div>
         </div>
       )}
+      {/* 1-Minute Remaining Continue Prompt Popup */}
+      {showContinuePrompt && privateCallState === 'active' && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-amber-400/60 rounded-2xl w-full max-w-sm p-6 text-white shadow-2xl space-y-4 text-center">
+            <div className="text-3xl">⏱️</div>
+            <h3 className="text-lg font-extrabold text-amber-300">
+              1 Minute Remaining!
+            </h3>
+            <p className="text-sm text-slate-200">
+              Your Private 1-on-1 Call will end in <strong className="text-amber-300">{formatSessionTime(privateCallSecondsLeft)}</strong>. Do you want to continue?
+            </p>
+            <div className="flex items-center justify-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowContinuePrompt(false)}
+                className="px-5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 text-xs font-bold uppercase cursor-pointer transition"
+              >
+                No
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowContinuePrompt(false);
+                  setIsExtendingPrivateCall(true);
+                  setShowPrivateCallMenu(true);
+                }}
+                className="px-6 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white text-xs font-extrabold uppercase tracking-wider shadow-md cursor-pointer transition"
+              >
+                Yes, Continue
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Private 1-on-1 Call Price Menu Popup */}
+      {showPrivateCallMenu && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => {
+            setShowPrivateCallMenu(false);
+            setIsExtendingPrivateCall(false);
+          }}
+        >
+          <div
+            className="bg-slate-900 border border-purple-400/50 rounded-2xl w-full max-w-md p-6 text-white shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <h3 className="text-base font-extrabold text-amber-300 flex items-center gap-2">
+                <Lock className="w-4 h-4 text-purple-300" />
+                {isExtendingPrivateCall ? 'Extend Private 1-on-1 Call' : 'Private 1-on-1 Call Plans'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowPrivateCallMenu(false);
+                  setIsExtendingPrivateCall(false);
+                }}
+                className="text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-300">
+              {isExtendingPrivateCall
+                ? `Select additional time to extend your Private 1-on-1 Call with ${astrologer?.name || 'the astrologer'}.`
+                : `Choose a duration for your private 1-on-1 call with ${astrologer?.name || 'the astrologer'}. When time ends, the call automatically disconnects and returns you to Public Chat.`}
+            </p>
+
+            <div className="grid grid-cols-3 gap-2.5">
+              {PRIVATE_CALL_PLANS.map((plan) => {
+                const isSelected = selectedPrivatePlan.minutes === plan.minutes;
+                return (
+                  <button
+                    key={plan.minutes}
+                    type="button"
+                    onClick={() => setSelectedPrivatePlan(plan)}
+                    className={`p-3 rounded-xl border text-center transition cursor-pointer ${
+                      isSelected
+                        ? 'bg-purple-600/35 border-amber-400 shadow-lg scale-[1.02]'
+                        : 'bg-white/5 border-white/15 hover:bg-white/10'
+                    }`}
+                  >
+                    <div className="text-xs font-bold text-slate-200">{plan.label}</div>
+                    <div className="text-xl font-black text-amber-400 mt-1">₹{plan.fee}</div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="text-xs text-center text-slate-300 bg-white/5 border border-white/10 rounded-lg py-2">
+              Wallet Balance: <strong className="text-emerald-300">₹{walletBalance}</strong>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowPrivateCallMenu(false);
+                  setIsExtendingPrivateCall(false);
+                }}
+                className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 text-xs font-bold cursor-pointer transition"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isExtendingPayment}
+                onClick={() =>
+                  isExtendingPrivateCall
+                    ? handleExtendPrivateCall(selectedPrivatePlan)
+                    : handleRequestPrivateCall(selectedPrivatePlan)
+                }
+                className="px-5 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-amber-500 hover:from-purple-500 hover:to-amber-400 text-white text-xs font-extrabold uppercase tracking-wider shadow-md cursor-pointer transition disabled:opacity-50"
+              >
+                {isExtendingPayment
+                  ? 'Processing...'
+                  : isExtendingPrivateCall
+                  ? `Extend Call (₹${selectedPrivatePlan.fee})`
+                  : `Request Call (₹${selectedPrivatePlan.fee})`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Private Message Charges Confirmation Popup */}
+      {showPrivateFeeModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setShowPrivateFeeModal(false)}
+        >
+          <div
+            className="bg-slate-900 border border-purple-400/50 rounded-2xl w-full max-w-sm p-6 text-white shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <h3 className="text-base font-extrabold text-purple-300 flex items-center gap-2">
+                <Lock className="w-4 h-4 text-amber-400" />
+                Private Message Charges
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowPrivateFeeModal(false)}
+                className="text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="bg-purple-950/60 border border-purple-400/30 rounded-xl p-4 text-center space-y-1">
+              <p className="text-xs text-slate-300 uppercase tracking-wider font-semibold">
+                Charge Per Private Message
+              </p>
+              <p className="text-3xl font-black text-amber-400">
+                ₹{privateMsgPrice} <span className="text-sm font-semibold text-slate-300">/ message</span>
+              </p>
+              <p className="text-[11px] text-slate-300 pt-1">
+                Your Wallet Balance: <strong className="text-emerald-300">₹{walletBalance}</strong>
+              </p>
+            </div>
+
+            <p className="text-xs text-slate-300 leading-relaxed text-center">
+              Only <strong className="text-white">{astrologer?.name || 'the astrologer'}</strong> will see your private message and reply. Click <strong>OK</strong> to enable Private mode.
+            </p>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowPrivateFeeModal(false)}
+                className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 text-xs font-bold cursor-pointer transition"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowPrivateFeeModal(false);
+                  setIsPrivateMode(true);
+                }}
+                className="px-6 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-amber-500 hover:from-purple-500 hover:to-amber-400 text-white text-xs font-extrabold uppercase tracking-wider shadow-md cursor-pointer transition"
+              >
+                OK
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
 
       {/* Astrologer Recommended Vedic Remedy / Mantra Card Popup */}
       {remedyCard && (

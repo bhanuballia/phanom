@@ -552,15 +552,15 @@ const Dashboard = () => {
                             </div>
                             <div className="flex flex-col">
                               <h3 className="flex items-center text-lg font-medium text-black">
-                                {user.role === 'astrologer'
-                                  ? `Session with ${appointment.client.name}`
-                                  : `Session with ${appointment.astrologer.name}`}
+                                {user?.role === 'astrologer'
+                                  ? `Session with ${appointment.client?.name || 'Client'}`
+                                  : `Session with ${appointment.astrologer?.name || 'Astrologer'}`}
                               </h3>
                               <div className="flex flex-wrap items-center space-x-4 text-sm text-black">
                                 <span className="flex items-center">{formatDate(appointment.appointmentDate)}</span>
                                 <span className="flex items-center">{appointment.appointmentTime}</span>
                                 <span className="flex items-center">{appointment.duration} minutes</span>
-                                <span className="flex items-center capitalize">{appointment.consultationType.replace('_', ' ')}</span>
+                                <span className="flex items-center capitalize">{(appointment.consultationType || '').replace('_', ' ')}</span>
                               </div>
                             </div>
                           </div>
