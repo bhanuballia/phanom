@@ -126,7 +126,7 @@ const AstrologerLogin = () => {
         </div>
 
         {/* Center Section: Login Form */}
-        <div className="bg-indigo-500 backdrop-blur-lg rounded-2xl shadow-xl p-8 w-full border border-white/20 flex flex-col justify-center">
+        <div className="bg-amber-200 backdrop-blur-lg rounded-2xl shadow-xl p-8 w-full border border-white/20 flex flex-col justify-center">
           <div className="text-center mb-8">
             <h1 className="text-3xl font-bold text-amber-400 mb-2">Astrologer Portal</h1>
             <p className="text-emerals-400">Sign in to your astrologer account</p>
