@@ -126,9 +126,9 @@ const AstrologerLogin = () => {
         </div>
 
         {/* Center Section: Login Form */}
-        <div className="bg-amber-1s00 backdrop-blur-lg rounded-2xl shadow-xl p-8 w-full border border-white/20 flex flex-col justify-center">
+        <div className="bg-white backdrop-blur-lg rounded-2xl shadow-xl p-8 w-full border border-slate-500 flex flex-col justify-center">
           <div className="text-center mb-8">
-            <h1 className="text-3xl font-bold text-amber-400 mb-2">Astrologer Portal</h1>
+            <h1 className="text-3xl font-bold text-amber-900 mb-2">Astrologer Portal</h1>
             <p className="text-emerals-400">Sign in to your astrologer account</p>
           </div>
 
@@ -172,7 +172,7 @@ const AstrologerLogin = () => {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3 px-4 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white font-semibold rounded-lg shadow-lg transition-all duration-300 transform hover:scale-[1.02] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              className="w-full py-3 px-4 bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-600 hover:to-orange-600 text-white font-semibold rounded-lg shadow-lg transition-all duration-300 transform hover:scale-[1.02] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               {loading ? (
                 <span className="flex items-center justify-center">
@@ -189,7 +189,7 @@ const AstrologerLogin = () => {
           </form>
 
           <div className="mt-6 text-center">
-            <p className="text-sm text-white/80">
+            <p className="text-sm text-black">
               Don't have an account?{' '}
 
             </p>
@@ -202,7 +202,7 @@ const AstrologerLogin = () => {
                 setResetSuccess('');
                 setShowForgotModal(true);
               }}
-              className="text-[18px] text-amber-300 hover:text-white transition-colors mt-2 inline-block cursor-pointer"
+              className="text-[18px] text-amber-900 hover:text-white transition-colors mt-2 inline-block cursor-pointer"
             >
               Forgot Password?
             </button>
