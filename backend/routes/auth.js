@@ -582,6 +582,36 @@ router.post('/whatsapp-otp/send', async (req, res) => {
       attempts: 0,
     });
 
+    const apitxtKey = process.env.APITXT_API_KEY;
+    const apitxtUrl = process.env.APITXT_OTP_URL || 'https://apitxt.com/api/sendOTP';
+
+    if (apitxtKey) {
+      try {
+        const axios = require('axios');
+        const params = new URLSearchParams();
+        params.append('authkey', apitxtKey);
+        params.append('mobile', normalized);
+        params.append('otp', otp);
+
+        const apiRes = await axios.post(apitxtUrl, params.toString(), {
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            Authorization: `Bearer ${apitxtKey}`,
+          },
+          timeout: 10000,
+        });
+
+        console.log(`[APITXT OTP] Sent to +${normalized} | Status: ${apiRes.status}`);
+        return res.json({
+          channel: 'sms',
+          message: '6-digit OTP sent to your mobile number!',
+        });
+      } catch (apitxtErr) {
+        console.warn('[APITXT OTP ERROR]:', apitxtErr.response?.data || apitxtErr.message);
+        // Fall through to WhatsApp or Firebase SMS fallback
+      }
+    }
+
     const waToken = process.env.WHATSAPP_TOKEN;
     const waPhoneId = process.env.WHATSAPP_PHONE_NUMBER_ID;
     const waTemplate = process.env.WHATSAPP_OTP_TEMPLATE || 'auth_otp';
